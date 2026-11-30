@@ -41,7 +41,7 @@ function get_valkey_password() {
   echo "$valkey_password"
 }
 
-# Run valkey-cli against any node in the cluster.
+# Run valkey-cli/redis-cli against any node in the cluster.
 # Usage: vcli <host> <port> [valkey-cli args...]
 # Host must be the hostname (not the IP) so TLS certificate verification keeps working.
 # The password is passed via environment, so it does not show up in the process list.
@@ -49,7 +49,7 @@ function get_valkey_password() {
 function vcli() {
   local host="$1" port="$2"
   shift 2
-  VALKEYCLI_AUTH="$PW" REDISCLI_AUTH="$PW" valkey-cli --no-auth-warning \
+  VALKEYCLI_AUTH="$PW" REDISCLI_AUTH="$PW" <%= @cli_client %> --no-auth-warning \
     -h "$host" -p "$port" \
     --tls --cert "$INFRA_CERT_PATH" --key "$INFRA_KEY_PATH" --cacert "$CA_CERT_PATH" \
     "$@"
