@@ -167,11 +167,13 @@ class sunet::naemon_monitor (
   }
   # Add automatic reload of apache on cert renewal for acme-d
   if $acme_protocol == 'acme-d' {
+    include sunet::packages::certbot
     file { '/etc/letsencrypt/renewal-hooks/deploy/certbot-acmed-renew-deploy-hook':
       ensure  => 'file',
       mode    => '0755',
       owner   => 'root',
       content => file('sunet/naemon_monitor/certbot-acmed-renew-deploy-hook')
+      before  => Class['sunet::certbot::acmed']
     }
   }
 
