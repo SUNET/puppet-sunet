@@ -172,7 +172,7 @@ class sunet::naemon_monitor (
       ensure  => 'file',
       mode    => '0755',
       owner   => 'root',
-      content => file('sunet/naemon_monitor/certbot-acmed-renew-deploy-hook')
+      content => file('sunet/naemon_monitor/certbot-acmed-renew-deploy-hook'),
       before  => Class['sunet::certbot::acmed']
     }
   }
