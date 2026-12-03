@@ -52,7 +52,8 @@ class sunet::edusign::app(
                   '/etc/edusign:/etc/edusign:ro', '/etc/views.py:/opt/edusign/venv/lib/python3.12/site-packages/edusign_webapp/views.py'],
     env      => $env_sp_final,
     depends  => ['edusign-app'],
-    ports    => ['443:443','80:80']
+    ports    => ['443:443','80:80'],
+    uid_gid_consistency => false,
   }
 
   $secret_key = hiera('edusign_secret_key')
@@ -75,6 +76,7 @@ class sunet::edusign::app(
   $edusign_api_profile_freja = hiera('edusign_api_profile_freja')
   $edusign_api_username_freja = hiera('edusign_api_username_freja')
   $edusign_api_password_freja = hiera('edusign_api_password_freja')
+  $nextcloud_share_token = hiera('nextcloud_share_token')
 
   $env_app = [ "SP_HOSTNAME=${_host}",
               "SERVER_NAME=${host}",
@@ -110,6 +112,7 @@ class sunet::edusign::app(
               "EDUSIGN_API_PROFILE_FREJA=${edusign_api_profile_freja}",
               "EDUSIGN_API_USERNAME_FREJA=${edusign_api_username_freja}",
               "EDUSIGN_API_PASSWORD_FREJA=${edusign_api_password_freja}",
+              "NEXTCLOUD_SHARE_TOKEN=${nextcloud_share_token}",
   ]
 
   $env_app_final = $env_app + $edusign_app_extra_variables
