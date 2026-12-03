@@ -53,7 +53,7 @@ class sunet::edusign::app(
     env      => $env_sp_final,
     depends  => ['edusign-app'],
     ports    => ['443:443','80:80'],
-    uid_gid_consistency => false,
+    uid_gid_consistency => true,
   }
 
   $secret_key = hiera('edusign_secret_key')
