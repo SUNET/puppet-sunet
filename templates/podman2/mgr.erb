@@ -1,3 +1,8 @@
 #!/bin/sh
-# Address <%= @workload_user %>'s systemd user manager from the root login.
-exec /usr/bin/systemctl --user --machine=<%= @workload_user %>@.host "$@"
+# Address <%= @workload_user %>'s Debian systemd user manager from the root login.
+exec /usr/sbin/runuser -u <%= @workload_user %> -- /bin/sh -ec '
+    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+    cd "$HOME"
+    exec /usr/bin/systemctl --user "$@"
+' mgr "$@"

@@ -5,8 +5,10 @@ class sunet::podman2::lockdown {
   }
   sunet::enforce_podman2_catalog()
   $base = '/etc/sunet-podman2'
-  ensure_packages(['policycoreutils-python-utils', 'python3-setools', 'python3-pyyaml', 'skopeo'])
-  file { [$base, '/usr/local/libexec/sunet-podman2', '/var/lib/sunet-podman2']:
+  $policy_packages = ['policycoreutils-python-utils', 'python3-setools', 'python3-yaml']
+  ensure_packages($policy_packages)
+  $skopeo_package = 'sunet-skopeo'
+  file { [$base, '/var/lib/sunet-podman2']:
     ensure => directory,
     owner  => 'root',
     group  => 'root',
@@ -14,10 +16,11 @@ class sunet::podman2::lockdown {
   }
   ['image.py', 'converge.py', 'guard.py'].each |$script| {
     file { "/usr/local/libexec/sunet-podman2/${script}":
-      source => "puppet:///modules/sunet/podman2/${script}",
-      owner  => 'root',
-      group  => 'root',
-      mode   => '0755',
+      source  => "puppet:///modules/sunet/podman2/${script}",
+      owner   => 'root',
+      group   => 'root',
+      mode    => '0755',
+      require => File['/usr/local/libexec/sunet-podman2'],
     }
   }
   file { '/etc/systemd/system/sunet-podman2-boot.service':
@@ -42,12 +45,12 @@ class sunet::podman2::lockdown {
     command   => '/usr/local/libexec/sunet-podman2/converge.py apply',
     unless    => '/usr/local/libexec/sunet-podman2/converge.py check',
     timeout   => 1800,
+    onlyif    => '/usr/local/libexec/sunet-podman2/debian-host.py runtime-check',
     logoutput => 'on_failure',
-    require   => [Concat["${base}/catalog"], Package['skopeo'], Package['python3-setools'],
-                  Package['python3-pyyaml'], Package['policycoreutils-python-utils'],
+    require   => [Concat["${base}/catalog"], Package[$skopeo_package], Package[$policy_packages],
                   File['/usr/local/libexec/sunet-podman2/image.py'],
                   File['/usr/local/libexec/sunet-podman2/guard.py'],
                   File['/usr/local/libexec/sunet-podman2/converge.py'],
-                  File['/var/lib/sunet-podman2'], Exec['enable linger for barnbarn']],
+                  File['/var/lib/sunet-podman2'], Exec['configure Debian Podman rootless policy']],
   }
 }

@@ -272,6 +272,10 @@ def install_policy(records, apply, check_dependencies=True):
         save(path, data)
         changed.append(path)
     if changed:
+        # Debian semodule mmaps these root-owned policy-store inputs.
+        context(BASE / "policy", "semanage_store_t", "s0", apply, tree=True)
+        for path in changed:
+            context(path, "semanage_store_t", "s0", apply)
         run("semodule", "-X", "400", "-i", *changed)
     # The cache key covers the live kernel policy and every requested grant.
     expected = {domain: p["executables"] for domain, p in domains.items()}

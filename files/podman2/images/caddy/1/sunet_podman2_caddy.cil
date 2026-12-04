@@ -1,15 +1,21 @@
+; Debian 13 default-policy variant. Runtime validation pending.
 ; Direct execution policy for sunet_podman2_caddy_t
 (type sunet_podman2_caddy_t)
 (roletype system_r sunet_podman2_caddy_t)
 (typeattributeset domain (sunet_podman2_caddy_t))
+; Debian's role/identity constraint requires this for the runtime transition
+; from unconfined_r into system_r; container_t has the same attribute.
+(typeattributeset process_user_target (sunet_podman2_caddy_t))
 (typeattributeset container_domain (sunet_podman2_caddy_t))
-(typeattributeset svirt_sandbox_domain (sunet_podman2_caddy_t))
+(typeattributeset container_user_domain (sunet_podman2_caddy_t))
+(typeattributeset container_system_domain (sunet_podman2_caddy_t))
 (typeattributeset mcs_constrained_type (sunet_podman2_caddy_t))
-(typeattributeset sandbox_net_domain (sunet_podman2_caddy_t))
+(typeattributeset container_net_domain (sunet_podman2_caddy_t))
 
 (type sunet_podman2_caddy_caddy_exec_t)
 (typeattributeset file_type (sunet_podman2_caddy_caddy_exec_t))
-(allow container_runtime_domain sunet_podman2_caddy_caddy_exec_t (file (getattr open read map execute)))
+(allow container_engine_domain sunet_podman2_caddy_caddy_exec_t (file (ioctl getattr open read map execute)))
+(allow conmon_domain sunet_podman2_caddy_caddy_exec_t (file (getattr open read map execute)))
 (allow sunet_podman2_caddy_t sunet_podman2_caddy_caddy_exec_t (file (getattr open read map execute entrypoint)))
 
 (typeattribute sunet_podman2_caddy_all_types)
@@ -27,15 +33,19 @@
 
 (type sunet_podman2_caddy_conf_t)
 (typeattributeset file_type (sunet_podman2_caddy_conf_t))
-(allow container_runtime_domain sunet_podman2_caddy_conf_t (dir (getattr search open read)))
-(allow container_runtime_domain sunet_podman2_caddy_conf_t (file (getattr open read)))
+(allow container_engine_domain sunet_podman2_caddy_conf_t (dir (getattr search open read ioctl)))
+(allow conmon_domain sunet_podman2_caddy_conf_t (dir (getattr search open read)))
+(allow container_engine_domain sunet_podman2_caddy_conf_t (file (ioctl getattr open read)))
+(allow conmon_domain sunet_podman2_caddy_conf_t (file (getattr open read)))
 (allow sunet_podman2_caddy_t sunet_podman2_caddy_conf_t (dir (getattr search open read ioctl lock)))
 (allow sunet_podman2_caddy_t sunet_podman2_caddy_conf_t (file (getattr open read ioctl lock map)))
 
 (type sunet_podman2_caddy_data_t)
 (typeattributeset file_type (sunet_podman2_caddy_data_t))
-(allow container_runtime_domain sunet_podman2_caddy_data_t (dir (getattr search open read)))
-(allow container_runtime_domain sunet_podman2_caddy_data_t (file (getattr open read)))
+(allow container_engine_domain sunet_podman2_caddy_data_t (dir (getattr search open read ioctl)))
+(allow conmon_domain sunet_podman2_caddy_data_t (dir (getattr search open read)))
+(allow container_engine_domain sunet_podman2_caddy_data_t (file (ioctl getattr open read)))
+(allow conmon_domain sunet_podman2_caddy_data_t (file (getattr open read)))
 (typetransition sunet_podman2_caddy_t sunet_podman2_caddy_data_t file sunet_podman2_caddy_data_t)
 (typetransition sunet_podman2_caddy_t sunet_podman2_caddy_data_t dir sunet_podman2_caddy_data_t)
 (allow sunet_podman2_caddy_t sunet_podman2_caddy_data_t (dir (getattr search open read ioctl lock create write add_name remove_name setattr rmdir rename reparent)))
@@ -43,8 +53,10 @@
 
 (type sunet_podman2_caddy_config_t)
 (typeattributeset file_type (sunet_podman2_caddy_config_t))
-(allow container_runtime_domain sunet_podman2_caddy_config_t (dir (getattr search open read)))
-(allow container_runtime_domain sunet_podman2_caddy_config_t (file (getattr open read)))
+(allow container_engine_domain sunet_podman2_caddy_config_t (dir (getattr search open read ioctl)))
+(allow conmon_domain sunet_podman2_caddy_config_t (dir (getattr search open read)))
+(allow container_engine_domain sunet_podman2_caddy_config_t (file (ioctl getattr open read)))
+(allow conmon_domain sunet_podman2_caddy_config_t (file (getattr open read)))
 (typetransition sunet_podman2_caddy_t sunet_podman2_caddy_config_t file sunet_podman2_caddy_config_t)
 (typetransition sunet_podman2_caddy_t sunet_podman2_caddy_config_t dir sunet_podman2_caddy_config_t)
 (allow sunet_podman2_caddy_t sunet_podman2_caddy_config_t (dir (getattr search open read ioctl lock create write add_name remove_name setattr rmdir rename reparent)))

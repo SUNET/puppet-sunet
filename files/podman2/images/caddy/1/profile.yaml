@@ -5,25 +5,25 @@ checks:
 datasets:
   conf:
     access: ro
-    gid: 0
+    gid: 10001
     kind: dir
     target: /etc/caddy
     type: sunet_podman2_caddy_conf_t
-    uid: 0
+    uid: 10001
   config:
     access: rw
-    gid: 0
+    gid: 10001
     kind: dir
     target: /config
     type: sunet_podman2_caddy_config_t
-    uid: 0
+    uid: 10001
   data:
     access: rw
-    gid: 0
+    gid: 10001
     kind: dir
     target: /data
     type: sunet_podman2_caddy_data_t
-    uid: 0
+    uid: 10001
 dependencies: []
 domain: sunet_podman2_caddy_t
 executables:
@@ -48,4 +48,5 @@ startup:
   User: null
   WorkingDir: /srv
   config_sha256: 9e71fc7ab32ea8fa89f13a37d1085bc1aae4c2980deed5c458bf44dabfa5c520
-unit_contract: {}
+unit_contract:
+  User: 10001:10001

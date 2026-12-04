@@ -5,28 +5,27 @@
 class sunet::podman2 (
   Pattern[/\A[a-z_][a-z0-9_-]*\z/] $workload_user = 'barnbarn',
   Boolean $lockdown = false,
+  Optional[Hash] $debian_repository = undef,
 ) {
-  if $workload_user == 'root' {
-    fail('A rootless workload requires a dedicated non-root account.')
+  if $facts['os']['name'] != 'Debian' or $facts['os']['release']['major'] != '13' or $facts['os']['architecture'] != 'amd64' {
+    fail('sunet::podman2 requires Debian 13 amd64')
   }
+  if $workload_user != 'barnbarn' {
+    fail('The packaged Debian rootless policy requires the locked barnbarn account')
+  }
+  $repository = $debian_repository ? {
+    undef   => {},
+    default => $debian_repository,
+  }
+  class { 'sunet::podman2::repository':
+    * => $repository,
+  }
+  contain sunet::podman2::selinux
   if $lockdown {
-    if $facts['os']['name'] != 'AlmaLinux' or $workload_user != 'barnbarn' {
-      fail('podman2 lockdown requires AlmaLinux and the dedicated barnbarn account')
-    }
     contain sunet::podman2::lockdown
   }
-  include sunet::packages::podman
-  case $facts['os']['family'] {
-    'RedHat': {
-      $account_packages = ['shadow-utils', 'util-linux']
-      $packages = ['passt', 'container-selinux', 'fuse-overlayfs']
-    }
-    'Debian': {
-      $account_packages = ['passwd', 'login']
-      $packages = ['uidmap', 'passt', 'dbus-user-session', 'fuse-overlayfs']
-    }
-    default: { fail("Unsupported Podman host OS: ${facts['os']['name']}") }
-  }
+  $account_packages = ['passwd', 'login', 'util-linux']
+  $packages = ['uidmap', 'dbus-user-session', 'fuse-overlayfs']
   ensure_packages($account_packages + $packages)
   $home = "/home/${workload_user}"
   group { $workload_user: ensure => present }
@@ -56,7 +55,23 @@ class sunet::podman2 (
   exec { "enable linger for ${workload_user}":
     command => "/usr/bin/loginctl enable-linger ${workload_user}",
     creates => "/var/lib/systemd/linger/${workload_user}",
-    require => File[$home],
+    require => [File[$home], Exec['prepare Debian Podman SELinux host']],
+    onlyif  => '/usr/local/libexec/sunet-podman2/debian-host.py ready',
+  }
+
+  exec { 'start user manager for barnbarn':
+    command => '/usr/bin/systemctl start "user@$(/usr/bin/id -u barnbarn).service"',
+    unless  => '/usr/bin/systemctl is-active --quiet "user@$(/usr/bin/id -u barnbarn).service"',
+    onlyif  => '/usr/local/libexec/sunet-podman2/debian-host.py ready',
+    require => [Exec['enable linger for barnbarn'], Package['dbus-user-session']],
+  }
+  exec { 'configure Debian Podman rootless policy':
+    command => '/usr/local/libexec/sunet-podman2/debian-host.py runtime-apply',
+    unless  => '/usr/local/libexec/sunet-podman2/debian-host.py runtime-check',
+    onlyif  => '/usr/local/libexec/sunet-podman2/debian-host.py ready',
+    timeout => 300,
+    require => [Class['sunet::podman2::repository'], Exec['start user manager for barnbarn'],
+                File["${home}/.config/containers/systemd"]],
   }
 
   ['bb', 'mgr'].each |String $command| {
