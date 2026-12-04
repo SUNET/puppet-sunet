@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+# Share the converger's lock so staged candidates cannot be pruned mid-update.
+exec /usr/bin/flock /run/sunet-podman2.lock /bin/sh -ec '
+    /usr/local/libexec/sunet-podman2/debian-host.py runtime-check
+    exec /usr/local/sbin/bb image prune --force --filter until=24h
+'

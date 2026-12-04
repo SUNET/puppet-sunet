@@ -4,14 +4,18 @@
 # its systemd user manager. From /root, bb starts in the workload user's home.
 class sunet::podman2 (
   Pattern[/\A[a-z_][a-z0-9_-]*\z/] $workload_user = 'barnbarn',
-  Boolean $lockdown = false,
+  Boolean $lockdown = true,
   Optional[Hash] $debian_repository = undef,
+  Boolean $run_podman_cleanup = true,
 ) {
   if $facts['os']['name'] != 'Debian' or $facts['os']['release']['major'] != '13' or $facts['os']['architecture'] != 'amd64' {
     fail('sunet::podman2 requires Debian 13 amd64')
   }
   if $workload_user != 'barnbarn' {
     fail('The packaged Debian rootless policy requires the locked barnbarn account')
+  }
+  if !$lockdown {
+    fail('sunet::podman2 requires lockdown and a reviewed SELinux image profile for every container')
   }
   $repository = $debian_repository ? {
     undef   => {},
@@ -21,9 +25,8 @@ class sunet::podman2 (
     * => $repository,
   }
   contain sunet::podman2::selinux
-  if $lockdown {
-    contain sunet::podman2::lockdown
-  }
+  contain sunet::podman2::lockdown
+  contain sunet::podman2::operations
   $account_packages = ['passwd', 'login', 'util-linux']
   $packages = ['uidmap', 'dbus-user-session', 'fuse-overlayfs']
   ensure_packages($account_packages + $packages)

@@ -20,15 +20,23 @@ Puppet::Functions.create_function(:'sunet::enforce_podman2_catalog', Puppet::Fun
           end
         end
 
+        legacy_hosts = %w[sunet::dockerhost sunet::dockerhost2 sunet::podmanhost]
+        legacy_types = %w[sunet::docker_run sunet::docker_compose sunet::docker_compose_service
+                          sunet::podman_compose sunet::podman_compose_service docker::run docker::image]
         catalog.resources.each do |resource|
+          if (resource.type.to_s.downcase == 'class' && legacy_hosts.include?(resource.title.downcase)) ||
+             legacy_types.include?(resource.type.to_s.downcase)
+            raise Puppet::Parser::Compiler::CatalogValidationError,
+                  "Convert #{resource.ref} to sunet::podman2::container with a reviewed image profile before switching hosts"
+          end
           next unless resource.type.to_s.downcase == 'file'
           next if resource[:ensure].to_s == 'absent'
 
           path = (resource[:path] || resource.title).to_s
-          rootless = path.match?(%r{/(?:\.config/containers/systemd|containers/systemd/users|containers/systemd/users\.d)/})
-          direct_unit = rootless && (path.match?(/\.(?:container|kube|pod)(?:$|\.d\/)/) || resource[:recurse])
-          user_service = path.match?(%r{/(?:\.config/systemd/user|systemd/user)/[^/]+\.service$})
-          manual = user_service && resource[:content].to_s.match?(/\bpodman(?:-compose)?\b/)
+          quadlet = path.match?(%r{/(?:\.config/containers/systemd|containers/systemd)(?:/|$)})
+          direct_unit = quadlet && (path.match?(/\.(?:container|kube|pod)(?:$|\.d\/)/) || resource[:recurse])
+          service = path.match?(%r{/(?:\.config/systemd/user|systemd/(?:user|system))/[^/]+\.service(?:$|\.d/)})
+          manual = service && resource[:content].to_s.match?(/\b(?:podman|docker)(?:-compose)?\b/)
           if direct_unit || manual
             raise Puppet::Parser::Compiler::CatalogValidationError,
                   "Use sunet::podman2::container with an image profile for #{path} on this enrolled host"

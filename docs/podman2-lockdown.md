@@ -111,13 +111,12 @@ No separate `sunet-selinux` package is introduced.
 
 ## Application lockdown
 
-Enable the existing catalog-controlled application model explicitly:
-
-```puppet
-class { 'sunet::podman2':
-  lockdown => true,
-}
-```
+Application lockdown is mandatory, including with `include sunet::podman2`.
+`lockdown => false` is rejected. Before using an image, supply its versioned
+`profile.yaml` and nonempty `.cil` policy: reviewed startup configuration,
+executable paths/types, dataset ownership/labels, and application checks.
+Missing requirements or dataset bindings fail catalog compilation; image and
+effective-policy verification still happens on the enforcing host.
 
 Declare applications with `sunet::podman2::container`. The canonical
 `files/podman2/images/<image>/<revision>/profile.yaml` and `.cil` files now
@@ -125,7 +124,7 @@ contain the Debian policies. Existing profile identifiers such as
 `sunet/caddy/1` stay the same. Caddy, Redis, Postgres, Hittade revisions 1/2 and
 Invent Receiver revisions 1/2 have Debian policy sources. There is no fallback
 to another distribution's policy. Direct unmanaged rootless Quadlets remain
-rejected by the catalog validator in lockdown mode.
+rejected by the catalog validator, as are legacy Docker/Podman Compose declarations.
 
 The converger still qualifies image configuration, executable paths, effective
 SELinux permissions and live service configuration. Startup guards and boot
@@ -134,25 +133,27 @@ not establish that every application deployment works: exercise the intended
 application's positive operations and matching enforcing denials on the target
 host before rollout.
 
-## Remove obsolete copies after syncing
+## Replacing dockerhost2
 
-The standard profiles were updated in place; keep their `profile.yaml` and
-`.cil` files. Remove these redundant directories if your branch received the
-earlier dual-distribution layout (they are already removed in this checkout):
+Use the existing [multiverse bootstrap](https://github.com/SUNET/multiverse/blob/main/docs/cosmos-puppet-ops.mkd#adding-a-host).
+In the host's Cosmos rules, replace `sunet::dockerhost2` with `sunet::podman2`
+and replace Docker service classes with their profile-based Podman versions.
+Apply this only to migrating hosts; other hosts keep `sunet::dockerhost2` unchanged.
+Keep the normal server, firewall, NRPE and scriptherder setup. No Docker module
+or Docker-compatible socket is needed.
 
-```text
-files/podman2/images/caddy/1/debian-13/
-files/podman2/images/redis/1/debian-13/
-files/podman2/images/postgres/1/debian-13/
-files/podman2/images/hittade/1/debian-13/
-files/podman2/images/hittade/2/debian-13/
-files/podman2/images/invent_receiver/1/debian-13/
-files/podman2/images/invent_receiver/2/debian-13/
-```
+For each service, review secrets/environment, rootless UID/GID mappings, data
+migration, networks/DNS, published ports and dependencies (`after_units`).
+Use distinct MCS category pairs and bind data below `/var/lib/sunet-podman2/data`.
+Low host ports need an explicit site firewall redirect to an unprivileged port.
+Stop the old services and Docker daemon/socket during the planned cutover;
+this class does not migrate Docker data or stop existing Docker workloads.
 
-Each contained a redundant `profile.yaml` and `.cil`. No other file deletion is
-required for the Podman migration. The `files/podman2/__pycache__/` directory
-is generated Python cache and can also be deleted; it is now ignored by Git.
+The existing NRPE `check_docker_containers` command now checks Podman (also
+available as `check_podman_containers`). Daily cleanup removes only dangling
+images older than 24 hours, under the convergence lock; disable it with
+`run_podman_cleanup => false`. The old Docker cleanup cron job and Docker NAT
+snippet are removed; the managed nftables service reloads the remaining rules.
 
 ## Validation
 
