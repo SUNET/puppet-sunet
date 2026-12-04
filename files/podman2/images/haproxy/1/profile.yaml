@@ -1,0 +1,48 @@
+module: sunet_podman2_haproxy
+domain: sunet_podman2_haproxy_t
+revision: '1'
+tag: docker.sunet.se/library/haproxy:20261103-stable
+platform: linux/amd64
+dependencies: []
+checks:
+- HTTP frontend and backend response
+- configuration validation
+- restart
+- unapproved entrypoint and child execution denied
+executables:
+- path: /usr/sbin/haproxy
+  access: both
+  type: sunet_podman2_haproxy_haproxy_exec_t
+  target: /usr/sbin/haproxy
+  alias_targets: {}
+datasets:
+  config:
+    target: /etc/haproxy/haproxy.cfg
+    access: ro
+    kind: file
+    type: sunet_podman2_haproxy_config_t
+    uid: 100
+    gid: 101
+  run:
+    target: /run
+    access: rw
+    kind: dir
+    type: sunet_podman2_haproxy_run_t
+    uid: 100
+    gid: 101
+unit_contract:
+  User: 100:101
+  HealthCmd: '["/usr/sbin/haproxy","-c","-f","/etc/haproxy/haproxy.cfg"]'
+startup:
+  Entrypoint: null
+  Cmd:
+  - /usr/sbin/haproxy
+  - -p
+  - /run/haproxy.pid
+  - -f
+  - /etc/haproxy/haproxy.cfg
+  - -W
+  - -db
+  User: null
+  WorkingDir: /
+  config_sha256: d716bcf3025eba0fad551bc824cb9f9dea5b249fc28b1e9edbd7d60a3725de5a

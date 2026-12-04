@@ -186,6 +186,7 @@ def validate(record):
         "Tmpfs",
         "User",
         "Exec",
+        "Entrypoint",
         "HealthCmd",
         "HealthInterval",
         "HealthRetries",
@@ -206,7 +207,7 @@ def validate(record):
             section and sep and k in allowed and v and not any(c in v for c in "\r\\%\x00"),
             f"{name}: unapproved Quadlet directive {k}",
         )
-        if k in ("Exec", "User", "HealthCmd"):
+        if k in ("Exec", "Entrypoint", "User", "HealthCmd"):
             require(k not in execution, f"{name}: duplicate {k}")
             execution[k] = v
         if k == "Secret":
@@ -539,6 +540,9 @@ def unit(r, release):
         "NoNewPrivileges=true",
         "DropCapability=all",
         "ReadOnly=true",
+        # Only the reviewed dataset bindings may add persistent writable storage.
+        # Image VOLUME declarations can otherwise shadow those bindings.
+        "ImageVolume=ignore",
     ]
     if any(line.startswith("HealthCmd=") for line in r["quadlet"].splitlines()):
         lines.append("Notify=healthy")

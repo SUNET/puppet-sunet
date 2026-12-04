@@ -1,0 +1,150 @@
+module: sunet_podman2_mariadb
+domain: sunet_podman2_mariadb_t
+revision: '1'
+tag: docker.sunet.se/drive/mariadb:10.11.16
+platform: linux/amd64
+dependencies: []
+checks:
+- empty database initialization
+- healthcheck connects with generated credentials
+- SQL write and read
+- restart preserves table
+- unapproved entrypoint and child execution denied
+executables:
+- path: /usr/local/bin/docker-entrypoint.sh
+  access: runtime
+  type: sunet_podman2_mariadb_docker_entrypoint_sh_exec_t
+  target: /usr/local/bin/docker-entrypoint.sh
+  alias_targets: {}
+  interpreter:
+  - /usr/bin/bash
+- path: /usr/local/bin/healthcheck.sh
+  access: runtime
+  type: sunet_podman2_mariadb_healthcheck_sh_exec_t
+  target: /usr/local/bin/healthcheck.sh
+  alias_targets: {}
+  interpreter:
+  - /usr/bin/bash
+- path: /bin/bash
+  access: both
+  type: sunet_podman2_mariadb_bash_exec_t
+  target: /usr/bin/bash
+  alias_targets: {}
+- path: /bin/sh
+  access: child
+  type: sunet_podman2_mariadb_sh_exec_t
+  target: /usr/bin/dash
+  alias_targets: {}
+- path: /usr/sbin/mariadbd
+  access: child
+  type: sunet_podman2_mariadb_mariadbd_exec_t
+  target: /usr/sbin/mariadbd
+  alias_targets: {}
+- path: /usr/bin/mariadb
+  access: both
+  type: sunet_podman2_mariadb_mariadb_exec_t
+  target: /usr/bin/mariadb
+  alias_targets: {}
+- path: /usr/bin/mariadb-install-db
+  access: child
+  type: sunet_podman2_mariadb_mariadb_install_db_exec_t
+  target: /usr/bin/mariadb-install-db
+  alias_targets: {}
+  interpreter:
+  - /usr/bin/dash
+- path: /usr/bin/my_print_defaults
+  access: child
+  type: sunet_podman2_mariadb_my_print_defaults_exec_t
+  target: /usr/bin/my_print_defaults
+  alias_targets: {}
+- path: /usr/bin/mariadb-tzinfo-to-sql
+  access: child
+  type: sunet_podman2_mariadb_mariadb_tzinfo_to_sql_exec_t
+  target: /usr/bin/mariadb-tzinfo-to-sql
+  alias_targets: {}
+- path: /usr/bin/pwgen
+  access: child
+  type: sunet_podman2_mariadb_pwgen_exec_t
+  target: /usr/bin/pwgen
+  alias_targets: {}
+- path: /usr/bin/awk
+  access: child
+  type: sunet_podman2_mariadb_awk_exec_t
+  target: /usr/bin/gawk
+  alias_targets: {}
+- path: /usr/bin/date
+  access: child
+  type: sunet_podman2_mariadb_date_exec_t
+  target: /usr/bin/date
+  alias_targets: {}
+- path: /usr/bin/id
+  access: child
+  type: sunet_podman2_mariadb_id_exec_t
+  target: /usr/bin/id
+  alias_targets: {}
+- path: /usr/bin/mkdir
+  access: child
+  type: sunet_podman2_mariadb_mkdir_exec_t
+  target: /usr/bin/mkdir
+  alias_targets: {}
+- path: /usr/bin/dirname
+  access: child
+  type: sunet_podman2_mariadb_dirname_exec_t
+  target: /usr/bin/dirname
+  alias_targets: {}
+- path: /usr/bin/sed
+  access: child
+  type: sunet_podman2_mariadb_sed_exec_t
+  target: /usr/bin/sed
+  alias_targets: {}
+- path: /usr/bin/uname
+  access: child
+  type: sunet_podman2_mariadb_uname_exec_t
+  target: /usr/bin/uname
+  alias_targets: {}
+- path: /usr/bin/chmod
+  access: child
+  type: sunet_podman2_mariadb_chmod_exec_t
+  target: /usr/bin/chmod
+  alias_targets: {}
+- path: /usr/bin/cat
+  access: child
+  type: sunet_podman2_mariadb_cat_exec_t
+  target: /usr/bin/cat
+  alias_targets: {}
+- path: /usr/bin/sleep
+  access: child
+  type: sunet_podman2_mariadb_sleep_exec_t
+  target: /usr/bin/sleep
+  alias_targets: {}
+- path: /usr/bin/ls
+  target: /usr/bin/ls
+  alias_targets: {}
+  access: child
+  type: sunet_podman2_mariadb_ls_exec_t
+datasets:
+  database:
+    target: /var/lib/mysql
+    access: rw
+    kind: dir
+    type: sunet_podman2_mariadb_database_t
+    uid: 999
+    gid: 999
+  run:
+    target: /run/mysqld
+    access: rw
+    kind: dir
+    type: sunet_podman2_mariadb_run_t
+    uid: 999
+    gid: 999
+unit_contract:
+  User: 999:999
+  HealthCmd: '["/usr/local/bin/healthcheck.sh","--connect","--innodb_initialized"]'
+startup:
+  Entrypoint:
+  - docker-entrypoint.sh
+  Cmd:
+  - mariadbd
+  User: null
+  WorkingDir: null
+  config_sha256: 8c90c1533cdf1cb57c12e38ff2592071484b3b6a161dbd2bc494978d87393820

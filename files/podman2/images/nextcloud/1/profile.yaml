@@ -1,0 +1,120 @@
+module: sunet_podman2_nextcloud
+domain: sunet_podman2_nextcloud_t
+revision: '1'
+tag: docker.sunet.se/drive/nextcloud-custom:34.0.6.3-4
+platform: linux/amd64
+dependencies: []
+checks:
+- non-root Supervisor starts Apache and PHP-FPM
+- Nextcloud HTTP status
+- occ install and database connection
+- unapproved entrypoint and child execution denied
+executables:
+- path: /usr/bin/supervisord
+  access: runtime
+  type: sunet_podman2_nextcloud_supervisord_exec_t
+  target: /usr/bin/supervisord
+  alias_targets: {}
+  interpreter:
+  - /usr/bin/python3.13
+- path: /usr/bin/python3
+  access: both
+  type: sunet_podman2_nextcloud_python3_exec_t
+  target: /usr/bin/python3.13
+  alias_targets: {}
+- path: /usr/local/sbin/php-fpm
+  access: child
+  type: sunet_podman2_nextcloud_php_fpm_exec_t
+  target: /usr/local/sbin/php-fpm
+  alias_targets: {}
+- path: /usr/sbin/apache2
+  access: child
+  type: sunet_podman2_nextcloud_apache2_exec_t
+  target: /usr/sbin/apache2
+  alias_targets: {}
+- path: /usr/local/bin/php
+  access: both
+  type: sunet_podman2_nextcloud_php_exec_t
+  target: /usr/local/bin/php
+  alias_targets: {}
+datasets:
+  supervisor:
+    target: /etc/supervisor/supervisord.conf
+    access: ro
+    kind: file
+    type: sunet_podman2_nextcloud_supervisor_t
+    uid: 33
+    gid: 33
+  apache:
+    target: /etc/apache2/sites-enabled/000-default.conf
+    access: ro
+    kind: file
+    type: sunet_podman2_nextcloud_apache_t
+    uid: 33
+    gid: 33
+  ports:
+    target: /etc/apache2/ports.conf
+    access: ro
+    kind: file
+    type: sunet_podman2_nextcloud_ports_t
+    uid: 33
+    gid: 33
+  fpm:
+    target: /usr/local/etc/php-fpm.d/zzzz-podman2.conf
+    access: ro
+    kind: file
+    type: sunet_podman2_nextcloud_fpm_t
+    uid: 33
+    gid: 33
+  config:
+    target: /var/www/html/config
+    access: rw
+    kind: dir
+    type: sunet_podman2_nextcloud_config_t
+    uid: 33
+    gid: 33
+  data:
+    target: /var/www/html/data
+    access: rw
+    kind: dir
+    type: sunet_podman2_nextcloud_data_t
+    uid: 33
+    gid: 33
+  run:
+    target: /run/php
+    access: rw
+    kind: dir
+    type: sunet_podman2_nextcloud_run_t
+    uid: 33
+    gid: 33
+  logs:
+    target: /var/log/apache2
+    access: rw
+    kind: dir
+    type: sunet_podman2_nextcloud_logs_t
+    uid: 33
+    gid: 33
+unit_contract:
+  User: '33:33'
+  Entrypoint: '["/usr/bin/supervisord"]'
+  Exec: -n -c /etc/supervisor/supervisord.conf
+reviewed_files:
+  /entrypoint.sh:
+    target: /entrypoint.sh
+  /etc/supervisor/supervisord.conf:
+    target: /etc/supervisor/supervisord.conf
+  /etc/apache2/apache2.conf:
+    target: /etc/apache2/apache2.conf
+  /usr/local/etc/php-fpm.d/zzz-nextcloud.conf:
+    target: /usr/local/etc/php-fpm.d/zzz-nextcloud.conf
+startup:
+  Entrypoint:
+  - /entrypoint.sh
+  Cmd:
+  - /usr/bin/supervisord
+  - -n
+  - -c
+  - /etc/supervisor/supervisord.conf
+  User: null
+  WorkingDir: /var/www/html
+  config_sha256: d2b9850898ce685aa69234f94d3b0f93475cf792ff522fdd3e8eef32f139c630

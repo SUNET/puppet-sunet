@@ -1,0 +1,59 @@
+module: sunet_podman2_proxysql
+domain: sunet_podman2_proxysql_t
+revision: '1'
+tag: docker.sunet.se/drive/proxysql:3.0.9-1
+platform: linux/amd64
+dependencies: []
+checks:
+- SQLite configuration initialization
+- admin SQL connection
+- query routed to MariaDB
+- restart retains configuration
+- unapproved entrypoint and child execution denied
+executables:
+- path: /entrypoint.sh
+  access: runtime
+  type: sunet_podman2_proxysql_entrypoint_sh_exec_t
+  target: /entrypoint.sh
+  alias_targets: {}
+  interpreter:
+  - /usr/bin/bash
+- path: /bin/bash
+  access: both
+  type: sunet_podman2_proxysql_bash_exec_t
+  target: /usr/bin/bash
+  alias_targets: {}
+- path: /usr/bin/proxysql
+  access: child
+  type: sunet_podman2_proxysql_proxysql_exec_t
+  target: /usr/bin/proxysql
+  alias_targets: {}
+- path: /usr/bin/mariadb
+  access: runtime
+  type: sunet_podman2_proxysql_mariadb_exec_t
+  target: /usr/bin/mariadb
+  alias_targets: {}
+datasets:
+  config:
+    target: /etc/proxysql.cnf
+    access: ro
+    kind: file
+    type: sunet_podman2_proxysql_config_t
+    uid: 999
+    gid: 999
+  database:
+    target: /var/lib/proxysql
+    access: rw
+    kind: dir
+    type: sunet_podman2_proxysql_database_t
+    uid: 999
+    gid: 999
+unit_contract:
+  User: 999:999
+startup:
+  Entrypoint:
+  - /entrypoint.sh
+  Cmd: null
+  User: null
+  WorkingDir: null
+  config_sha256: 0ff842b16bf8a376fc502efd99db21292432e492daedb86e240389dc6474117d
