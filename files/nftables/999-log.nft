@@ -9,5 +9,5 @@ add rule inet filter forward pkttype multicast counter drop comment "Silently dr
 #
 # Log packets being dropped, with rate limiting to avoid the logging itself becoming a problem (attack vector).
 #
-add rule inet filter input   counter limit rate 5/second log flags all prefix "input_drop: " counter drop comment "Default deny (and log) packets to this host"
-add rule inet filter forward counter limit rate 5/second log flags all prefix "forward_drop: " counter drop comment "Default deny (and log) forwarding packets"
+add rule inet filter input   counter limit rate 5/second log group 1 prefix "input_drop" snaplen 128 counter drop comment "Default deny (and log) packets to this host"
+add rule inet filter forward counter limit rate 5/second log group 1 prefix "forward_drop" snaplen 128 counter drop comment "Default deny (and log) forwarding packets"
