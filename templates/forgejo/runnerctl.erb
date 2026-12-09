@@ -10,7 +10,7 @@ usage() {
     cat >&2 <<'EOF'
 Usage:
   runnerctl ssh PREFIX
-  runnerctl restart-idle [N ...] [--wait SECONDS] [--interval SECONDS] [--no-pull] [--force]
+  runnerctl restart-idle [N ...] [--wait SECONDS] [--stagger SECONDS] [--interval SECONDS] [--no-pull] [--force]
 
 restart-idle restarts the orchestrator units (runner-N) that are out of date
 (different dirigenten image, or started before the unit script/file changed)
@@ -18,8 +18,12 @@ and idle (no job accepted on their VM). Up-to-date units are left alone, so
 running it again after a rollout does nothing.
 
   N ...        only these units (default: all)
-  --wait S     keep retrying busy units for up to S seconds (default: 0, once)
-  --interval S seconds between retries (default: 15)
+  --wait S     keep retrying busy units for up to S seconds (default: 0, once).
+               This is a total timeout, not a pause between restarts.
+  --stagger S  pause S seconds before each restart that follows another one,
+               so the units do not all rebuild their VM at the same time
+               (default: 0)
+  --interval S seconds between retries of busy units (default: 15)
   --no-pull    do not pull the dirigenten image first
   --force      restart idle units even if they are up to date (running it twice
                then restarts the same units twice)
@@ -92,13 +96,15 @@ REMOTE
 }
 
 restart_idle() {
-    local wait=0 interval=15 pull=1 force=0 n unit stale state deadline
+    local wait=0 stagger=0 interval=15 pull=1 force=0 n unit stale state deadline
+    local last_restart=0 remaining
     local nums=() pending=() next=() restarted=()
     declare -A noted
 
     while (( $# )); do
         case "$1" in
             --wait)     [[ $# -ge 2 ]] || usage; wait=$2; shift 2 ;;
+            --stagger)  [[ $# -ge 2 ]] || usage; stagger=$2; shift 2 ;;
             --interval) [[ $# -ge 2 ]] || usage; interval=$2; shift 2 ;;
             --no-pull)  pull=0; shift ;;
             --force)    force=1; shift ;;
@@ -106,7 +112,7 @@ restart_idle() {
             *)          nums+=("${1#runner-}"); shift ;;
         esac
     done
-    [[ "${wait}" =~ ^[0-9]+$ && "${interval}" =~ ^[0-9]+$ && "${interval}" -gt 0 ]] || usage
+    [[ "${wait}" =~ ^[0-9]+$ && "${stagger}" =~ ^[0-9]+$ && "${interval}" =~ ^[0-9]+$ && "${interval}" -gt 0 ]] || usage
     if (( ${#nums[@]} == 0 )); then
         mapfile -t nums < <(seq 0 $((TOTAL - 1)))
     fi
@@ -154,11 +160,21 @@ restart_idle() {
                     continue
                 fi
             fi
+            # Pause before the idle check, not after it, so the check is still
+            # fresh when the restart happens.
+            if (( stagger > 0 && last_restart > 0 )); then
+                remaining=$(( last_restart + stagger - $(date +%s) ))
+                if (( remaining > 0 )); then
+                    echo "Waiting ${remaining}s (--stagger ${stagger}) before the next restart ..."
+                    sleep "${remaining}"
+                fi
+            fi
             state=$(vm_state "${n}")
             if [[ "${state}" == idle ]]; then
                 echo "runner-${n}: idle, restarting"
                 systemctl restart "${unit}"
                 restarted+=("${n}")
+                last_restart=$(date +%s)
             else
                 [[ "${noted[$n]:-}" == "${state}" ]] || echo "runner-${n}: ${state}, not restarted"
                 noted[$n]=${state}
