@@ -32,6 +32,7 @@ function usage() {
   echo "  --roles            Show role and link state of the nodes on this VM"
   echo "  --drain            Gracefully fail over all master roles on this VM to replicas on other VMs"
   echo "  --undrain          Take back master roles until masters are evenly spread over the VMs"
+  echo "  --failover-to      Fail over all master roles on this VM to a specific VM (e.g. --failover-to host.example.net)"
   exit 1
 }
 
@@ -41,7 +42,7 @@ function get_valkey_password() {
   echo "$valkey_password"
 }
 
-# Run valkey-cli/redis-cli against any node in the cluster.
+# Run valkey-cli against any node in the cluster.
 # Usage: vcli <host> <port> [valkey-cli args...]
 # Host must be the hostname (not the IP) so TLS certificate verification keeps working.
 # The password is passed via environment, so it does not show up in the process list.
@@ -292,6 +293,74 @@ function undrain() {
   fi
 }
 
+# Healthy, connected replicas of master $1 that live on host $2: "<port>"
+function replicas_on_host() {
+  vlocal CLUSTER NODES | awk -v id="$1" -v host="$2" '
+    $4 == id && $3 ~ /(slave|replica)/ && $3 !~ /fail/ && $8 == "connected" {
+      split($2, a, ","); if (a[2] != host) next
+      split(a[1], b, "[:@]"); print b[2]
+    }'
+}
+
+# Like drain, but the master roles on this VM go to one specific VM.
+# Run it on the VM you want to take masters away from.
+# Usage: failover_to <hostname>   (hostname as shown in CLUSTER NODES)
+function failover_to() {
+  local host="$1"
+  if [ -z "$host" ]; then
+    echo "ERROR: expected a hostname, e.g. --failover-to <other-vm>.komreg.net" >&2
+    return 1
+  fi
+  if [ "$host" = "$FQDN" ]; then
+    echo "ERROR: $host is this VM, run --failover-to on the VM you want to move masters away from" >&2
+    return 1
+  fi
+
+  take_lock || return 1
+
+  if ! cluster_ok; then
+    echo "ERROR: cluster_state is not ok, refusing to fail over" >&2
+    return 1
+  fi
+
+  if ! masters_per_host | awk -v h="$host" '$1 == h { f = 1 } END { exit !f }'; then
+    echo "ERROR: $host not found in CLUSTER NODES (use the hostname as shown there, not the IP)" >&2
+    return 1
+  fi
+
+  local masters
+  masters=$(local_masters)
+  if [ -z "$masters" ]; then
+    echo "No changes made: no master roles on $FQDN."
+    return 0
+  fi
+
+  # Preflight: every local master needs a healthy replica on the target host,
+  # checked BEFORE anything is touched.
+  local id port rport plan=""
+  while read -r id port <&3; do
+    rport=$(replicas_on_host "$id" "$host" | head -1)
+    if [ -z "$rport" ]; then
+      echo "ERROR: master $id (port $port) has no healthy replica on $host" >&2
+      return 1
+    fi
+    plan+="$id $port $rport"$'\n'
+  done 3<<< "$masters"
+
+  local moved=0
+  while read -r id port rport <&3; do
+    echo "Failing over local master :$port -> $host:$rport"
+    vcli "$host" "$rport" CLUSTER FAILOVER || return 1
+    if ! wait_for_role "$host" "$rport" master "$FAILOVER_TIMEOUT"; then
+      echo "ERROR: $host:$rport did not become master within ${FAILOVER_TIMEOUT}s" >&2
+      return 1
+    fi
+    moved=$((moved + 1))
+  done 3<<< "${plan%$'\n'}"
+
+  echo "Done: moved $moved master role(s) from $FQDN to $host."
+}
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -313,6 +382,7 @@ LONG_OPTIONS=(
   roles
   drain
   undrain
+  failover-to:
 )
 # getopt wants a comma-separated list
 LONG_OPTIONS_CSV=$(IFS=,; echo "${LONG_OPTIONS[*]}")
@@ -412,6 +482,11 @@ while true; do
     --undrain)
       undrain; RC=$?
       shift
+      break
+      ;;
+    --failover-to)
+      failover_to "$2"; RC=$?
+      shift 2
       break
       ;;
     --)
