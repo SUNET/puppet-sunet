@@ -10,7 +10,7 @@ usage() {
     cat >&2 <<'EOF'
 Usage:
   runnerctl ssh PREFIX
-  runnerctl restart-idle [N ...] [--wait SECONDS] [--interval SECONDS] [--no-pull] [--all]
+  runnerctl restart-idle [N ...] [--wait SECONDS] [--interval SECONDS] [--no-pull] [--force]
 
 restart-idle restarts the orchestrator units (runner-N) that are out of date
 (different dirigenten image, or started before the unit script/file changed)
@@ -21,8 +21,8 @@ running it again after a rollout does nothing.
   --wait S     keep retrying busy units for up to S seconds (default: 0, once)
   --interval S seconds between retries (default: 15)
   --no-pull    do not pull the dirigenten image first
-  --all        restart idle units even if up to date (running it twice then
-               restarts the same units twice)
+  --force      restart idle units even if they are up to date (running it twice
+               then restarts the same units twice)
 
 Exit status: 0 done, 1 error, 3 some units were still busy or unknown.
 EOF
@@ -92,7 +92,7 @@ REMOTE
 }
 
 restart_idle() {
-    local wait=0 interval=15 pull=1 all=0 n unit stale state deadline
+    local wait=0 interval=15 pull=1 force=0 n unit stale state deadline
     local nums=() pending=() next=() restarted=()
     declare -A noted
 
@@ -101,7 +101,7 @@ restart_idle() {
             --wait)     [[ $# -ge 2 ]] || usage; wait=$2; shift 2 ;;
             --interval) [[ $# -ge 2 ]] || usage; interval=$2; shift 2 ;;
             --no-pull)  pull=0; shift ;;
-            --all)      all=1; shift ;;
+            --force)    force=1; shift ;;
             -*)         usage ;;
             *)          nums+=("${1#runner-}"); shift ;;
         esac
@@ -123,8 +123,8 @@ restart_idle() {
         exit 1
     fi
 
-    if (( all )); then
-        echo "WARNING: --all restarts idle units even if up to date; running it twice restarts the same units twice."
+    if (( force )); then
+        echo "WARNING: --force restarts idle units even if up to date; running it twice restarts the same units twice."
     fi
     if (( pull )); then
         echo "Pulling ${IMAGE} ..."
@@ -141,7 +141,7 @@ restart_idle() {
                 echo "runner-${n}: not running, skipped"
                 continue
             fi
-            if (( ! all )); then
+            if (( ! force )); then
                 stale=0
                 is_stale "${n}" || stale=$?
                 if (( stale == 1 )); then
