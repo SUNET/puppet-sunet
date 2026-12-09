@@ -38,7 +38,7 @@ class sunet::edusign::app(
             'BACKEND_HOST=edusign-app.docker',
             'ACMEPROXY=acme-c.sunet.se',
             "MULTISIGN_BUTTONS=${invites}",
-            "BANKID_MD_PATH=${bankid_md_path}"
+            "BANKID_MD_PATH=${bankid_md_path}",
             ]
 
   $env_sp_final = $env_sp + $edusign_sp_extra_variables
@@ -53,7 +53,6 @@ class sunet::edusign::app(
     env      => $env_sp_final,
     depends  => ['edusign-app'],
     ports    => ['443:443','80:80'],
-    uid_gid_consistency => true,
   }
 
   $secret_key = hiera('edusign_secret_key')
