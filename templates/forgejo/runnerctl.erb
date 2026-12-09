@@ -1,16 +1,191 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+BASE=/opt/forgejo-runner-orchestrator
+IMAGE=platform.sunet.se/platform/dirigenten:<%= @dirigenten_version %>
+TOTAL=<%= @runners %>
+LOCK=${RUNNERCTL_LOCK_FILE:-/run/runnerctl-restart-idle.lock}
+
 usage() {
-    echo "Usage: $0 ssh PREFIX"
+    cat >&2 <<'EOF'
+Usage:
+  runnerctl ssh PREFIX
+  runnerctl restart-idle [N ...] [--wait SECONDS] [--interval SECONDS] [--no-pull] [--all]
+
+restart-idle restarts the orchestrator units (runner-N) that are out of date
+(different dirigenten image, or started before the unit script/file changed)
+and idle (no job accepted on their VM). Up-to-date units are left alone, so
+running it again after a rollout does nothing.
+
+  N ...        only these units (default: all)
+  --wait S     keep retrying busy units for up to S seconds (default: 0, once)
+  --interval S seconds between retries (default: 15)
+  --no-pull    do not pull the dirigenten image first
+  --all        restart idle units even if up to date (running it twice then
+               restarts the same units twice)
+
+Exit status: 0 done, 1 error, 3 some units were still busy or unknown.
+EOF
     exit 1
 }
 
+list_ip() {
+    docker run -v ${BASE}/config/clouds.yaml:/etc/openstack/clouds.yaml:ro --rm --entrypoint "uv" "${IMAGE}" run /dirigenten/ssh-runner --prefix "$1" --list-ip
+}
+
+# Is the unit out of date? 0 = stale, 1 = up to date, 2 = cannot tell.
+is_stale() {
+    local n=$1 unit="sunet-forgejo-runner-orchestrator@runner-$1.service"
+    local running want started m f
+    running=$(docker inspect --format '{{.Image}}' "dirigent-runner-${n}" 2>/dev/null) || return 2
+    want=$(docker image inspect --format '{{.Id}}' "${IMAGE}" 2>/dev/null) || return 2
+    [[ "${running}" != "${want}" ]] && return 0
+    started=$(date -d "$(systemctl show "${unit}" -p ActiveEnterTimestamp --value)" +%s 2>/dev/null) || return 2
+    for f in "${BASE}/libexec/runner-orchestrator" /etc/systemd/system/sunet-forgejo-runner-orchestrator@.service; do
+        m=$(stat -c %Y "${f}" 2>/dev/null) || continue
+        (( m > started )) && return 0
+    done
+    return 1
+}
+
+# Prints "idle", "busy" or "unknown (reason)" for the unit's VM. Nothing is
+# restarted on "busy" or "unknown": when in doubt, a running job is protected.
+vm_state() {
+    local n=$1 prefix="<%= @forgejo_prefix %>-runner-$1-" err ip rc=0
+    err=$(mktemp)
+    if ! ip=$(list_ip "${prefix}" 2>"${err}"); then
+        if grep -q 'No servers found' "${err}"; then
+            rm -f "${err}"
+            echo idle   # between iterations: no VM, so no job
+            return
+        fi
+        echo "unknown (VM lookup failed: $(tr '\n' ' ' <"${err}" | cut -c1-120))"
+        rm -f "${err}"
+        return
+    fi
+    rm -f "${err}"
+    if [[ ! "${ip}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "unknown (no IPv4 address for VM)"
+        return
+    fi
+    # Remote check: exit 0 = idle, 1 = busy.
+    ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10 \
+        -i "${BASE}/config/id_ed25519" -l ubuntu "${ip}" 'bash -s' <<'REMOTE' || rc=$?
+state=$(systemctl show dirigenten-job -p LoadState --value 2>/dev/null || echo not-found)
+# No job unit yet (still booting): nothing can be running.
+[ "${state}" = not-found ] && exit 0
+# Job already finished: dirigenten is tearing the VM down.
+case "$(systemctl show dirigenten-job -p SubState --value)" in exited|failed|dead) exit 0 ;; esac
+# The runner has accepted its one job.
+if sudo journalctl -u dirigenten-job --no-pager -o cat 2>/dev/null | grep -q 'single task poller successfully fetched one task'; then exit 1; fi
+# Second opinion if the log line ever changes: containers or runner children.
+if [ -n "$(docker ps -q 2>/dev/null)" ]; then exit 1; fi
+pid=$(pgrep -x forgejo-runner | head -n1)
+if [ -n "${pid}" ] && pgrep -P "${pid}" >/dev/null; then exit 1; fi
+exit 0
+REMOTE
+    case "${rc}" in
+        0) echo idle ;;
+        1) echo busy ;;
+        *) echo "unknown (ssh/check exited ${rc})" ;;
+    esac
+}
+
+restart_idle() {
+    local wait=0 interval=15 pull=1 all=0 n unit stale state deadline
+    local nums=() pending=() next=() restarted=()
+    declare -A noted
+
+    while (( $# )); do
+        case "$1" in
+            --wait)     [[ $# -ge 2 ]] || usage; wait=$2; shift 2 ;;
+            --interval) [[ $# -ge 2 ]] || usage; interval=$2; shift 2 ;;
+            --no-pull)  pull=0; shift ;;
+            --all)      all=1; shift ;;
+            -*)         usage ;;
+            *)          nums+=("${1#runner-}"); shift ;;
+        esac
+    done
+    [[ "${wait}" =~ ^[0-9]+$ && "${interval}" =~ ^[0-9]+$ && "${interval}" -gt 0 ]] || usage
+    if (( ${#nums[@]} == 0 )); then
+        mapfile -t nums < <(seq 0 $((TOTAL - 1)))
+    fi
+    for n in "${nums[@]}"; do
+        if [[ ! "${n}" =~ ^[0-9]+$ ]] || (( n >= TOTAL )); then
+            echo "Error: no such runner '${n}' (valid: 0-$((TOTAL - 1)))." >&2
+            exit 1
+        fi
+    done
+
+    exec 9>"${LOCK}"
+    if ! flock -n 9; then
+        echo "Error: another restart-idle run is in progress." >&2
+        exit 1
+    fi
+
+    if (( all )); then
+        echo "WARNING: --all restarts idle units even if up to date; running it twice restarts the same units twice."
+    fi
+    if (( pull )); then
+        echo "Pulling ${IMAGE} ..."
+        docker pull "${IMAGE}" >/dev/null || { echo "Error: docker pull failed (use --no-pull to skip)." >&2; exit 1; }
+    fi
+
+    pending=("${nums[@]}")
+    deadline=$(( $(date +%s) + wait ))
+    while :; do
+        next=()
+        for n in "${pending[@]}"; do
+            unit="sunet-forgejo-runner-orchestrator@runner-${n}.service"
+            if ! systemctl is-active --quiet "${unit}"; then
+                echo "runner-${n}: not running, skipped"
+                continue
+            fi
+            if (( ! all )); then
+                stale=0
+                is_stale "${n}" || stale=$?
+                if (( stale == 1 )); then
+                    echo "runner-${n}: up to date"
+                    continue
+                elif (( stale == 2 )); then
+                    [[ -n "${noted[$n]:-}" ]] || echo "runner-${n}: cannot tell if it is up to date, skipped for now"
+                    noted[$n]=1
+                    next+=("${n}")
+                    continue
+                fi
+            fi
+            state=$(vm_state "${n}")
+            if [[ "${state}" == idle ]]; then
+                echo "runner-${n}: idle, restarting"
+                systemctl restart "${unit}"
+                restarted+=("${n}")
+            else
+                [[ "${noted[$n]:-}" == "${state}" ]] || echo "runner-${n}: ${state}, not restarted"
+                noted[$n]=${state}
+                next+=("${n}")
+            fi
+        done
+        pending=("${next[@]}")
+        (( ${#pending[@]} == 0 )) && break
+        if (( $(date +%s) >= deadline )); then
+            break
+        fi
+        sleep "${interval}"
+    done
+
+    echo "Restarted: ${restarted[*]:-none}"
+    if (( ${#pending[@]} > 0 )); then
+        echo "Still busy or unknown: ${pending[*]}"
+        exit 3
+    fi
+}
+
 COMMAND="${1:-}"
+[[ $# -gt 0 ]] && shift
 
 case "$COMMAND" in
     ssh)
-        PREFIX="${2:-}"
+        PREFIX="${1:-}"
         [[ -z "$PREFIX" ]] && usage
 	IP=$(docker run  -v /opt/forgejo-runner-orchestrator/config/clouds.yaml:/etc/openstack/clouds.yaml:ro --rm  --entrypoint "uv" platform.sunet.se/platform/dirigenten:<%= @dirigenten_version %> run /dirigenten/ssh-runner --prefix runner-"$PREFIX" --list-ip)
         if [[ -z "$IP" ]]; then
@@ -19,8 +194,10 @@ case "$COMMAND" in
         fi
         exec ssh -o StrictHostKeyChecking=no -i /opt/forgejo-runner-orchestrator/config/id_ed25519 -l ubuntu "$IP"
         ;;
+    restart-idle)
+        restart_idle "$@"
+        ;;
     *)
         usage
         ;;
 esac
-
