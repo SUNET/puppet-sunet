@@ -18,6 +18,7 @@ services:
       DJANGO_CA_STARTUP_COLLECTSTATIC: 1
       DJANGO_CA_STARTUP_MIGRATE: 1
       DJANGO_CA_STARTUP_CHECK: 1
+      DJANGO_CA_LOG_LEVEL: <%= @django_ca_log_level %>
     restart: unless-stopped
     healthcheck:
         test: ["CMD", "nc", "-w", "1", "-z", "127.0.0.1", "8000"]
