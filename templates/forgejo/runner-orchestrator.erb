@@ -2,28 +2,32 @@
 
 set -eu
 
-RUNNER=/opt/forgejo-runner-orchestrator/bin/forgejo-runner
+# The directories are mounted read-only at the same paths as on the host, not
+# as single files: puppet replaces files by renaming a new one over the old, and
+# a bind-mounted file would keep pointing at the old inode. With directories
+# every iteration reads the current wrapper, config and runner binary, and the
+# absolute bin/forgejo-runner symlink resolves inside the container too.
+BASE=/opt/forgejo-runner-orchestrator
 ME=$(hostname -f)
 
 docker run --rm \
  --name "dirigent-${INT}" \
- -v /opt/forgejo-runner-orchestrator/config/runner.config:/runner.config:ro \
- -v /opt/forgejo-runner-orchestrator/libexec/runner-wrapper:/wrapper:ro \
- -v /opt/forgejo-runner-orchestrator/config/clouds.yaml:/etc/openstack/clouds.yaml:ro \
- -v /opt/forgejo-runner-orchestrator/config/id_ed25519:/id_ed25519:ro \
- -v /opt/forgejo-runner-orchestrator/libexec/runner-registration:/runner-registration:ro \
- -v $(realpath /opt/forgejo-runner-orchestrator/bin/forgejo-runner):/forgejo-runner:ro \
+ -v ${BASE}/bin:${BASE}/bin:ro \
+ -v ${BASE}/libexec:${BASE}/libexec:ro \
+ -v ${BASE}/config:${BASE}/config:ro \
+ -e OS_CLIENT_CONFIG_FILE=${BASE}/config/clouds.yaml \
  -e DIRIGENTEN_HOSTNAME=${ME} \
 platform.sunet.se/platform/dirigenten:<%= @dirigenten_version %> \
 --network <%= @openstack_network %> \
 --prefix <%= @forgejo_prefix %>-${INT} \
 --key-name <%= @openstack_key_name %> \
---pre-exec /runner-registration \
---ssh-key /id_ed25519 \
+--pre-exec ${BASE}/libexec/runner-registration \
+--cleanup-exec ${BASE}/libexec/runner-cleanup \
+--ssh-key ${BASE}/config/id_ed25519 \
 --ssh-host $(hostname -f) \
---scp /wrapper:/home/ubuntu/wrapper \
---scp /runner.config:/home/ubuntu/runner.config \
+--scp ${BASE}/libexec/runner-wrapper:/home/ubuntu/wrapper \
+--scp ${BASE}/config/runner.config:/home/ubuntu/runner.config \
 --scp /tmp/uuid:/tmp/non-secret-uuid.txt \
 --scp /tmp/token:/tmp/secret-token.txt \
---scp /forgejo-runner:/home/ubuntu/forgejo-runner \
+--scp ${BASE}/bin/forgejo-runner:/home/ubuntu/forgejo-runner \
 <% if @runner_image -%>--image <%= @runner_image %> <% end -%>/home/ubuntu/wrapper
