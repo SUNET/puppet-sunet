@@ -12,7 +12,7 @@ services:
       - /etc/Chrystoki.conf:/etc/Chrystoki.conf:ro
 
     environment:
-      GUNICORN_CMD_ARGS: '--bind=[::]'
+      GUNICORN_CMD_ARGS: '--bind=[::] --access-logfile - --access-logformat "%(h)s %(t)s %(r)s %(s)s %(b)s %(L)s"'
       DJANGO_CA_SETTINGS: ${DJANGO_CA_SETTINGS:-conf/:conf/compose}
       DJANGO_CA_SECRET_KEY: <%= @django_ca_secret_key %>
       DJANGO_CA_STARTUP_COLLECTSTATIC: 1
