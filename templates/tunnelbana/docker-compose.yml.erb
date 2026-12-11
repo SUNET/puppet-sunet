@@ -12,3 +12,5 @@ services:
     ports:
       - <%= @expose_port %>:8080
     command: ['/app/config/proxy.toml']
+    environment:
+        TUNNELBANA_BIND: '[::]:8080'
