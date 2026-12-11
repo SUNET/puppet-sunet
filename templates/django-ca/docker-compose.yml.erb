@@ -12,12 +12,13 @@ services:
       - /etc/Chrystoki.conf:/etc/Chrystoki.conf:ro
 
     environment:
-      GUNICORN_CMD_ARGS: '--bind=[::]'
+      GUNICORN_CMD_ARGS: '--bind=[::] --access-logfile - --access-logformat "%(h)s %(t)s %(r)s %(s)s %(b)s %(L)s"'
       DJANGO_CA_SETTINGS: ${DJANGO_CA_SETTINGS:-conf/:conf/compose}
       DJANGO_CA_SECRET_KEY: <%= @django_ca_secret_key %>
       DJANGO_CA_STARTUP_COLLECTSTATIC: 1
       DJANGO_CA_STARTUP_MIGRATE: 1
       DJANGO_CA_STARTUP_CHECK: 1
+      DJANGO_CA_LOG_LEVEL: <%= @django_ca_log_level %>
     restart: unless-stopped
     healthcheck:
         test: ["CMD", "nc", "-w", "1", "-z", "127.0.0.1", "8000"]

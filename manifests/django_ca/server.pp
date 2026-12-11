@@ -13,6 +13,7 @@
 # @param django_ca_image                    The location of the docker image for django-ca
 # @param nginx_tag                          The version of nginx to run
 # @param server_fqdn                        The fqdn of the server, used in nginx.conf
+# @param django_ca_log_level                Configure the log-level for django-ca: DEBUG, INFO, WARNING, ERROR, CRITICAL
 class sunet::django_ca::server (
   String                    $django_ca_servicename,
   String                    $hsm_partition,
@@ -29,6 +30,7 @@ class sunet::django_ca::server (
   String                    $server_fqdn = $facts['networking']['fqdn'],
   String                    $django_ca_db_user = 'djangoca',
   String                    $django_ca_db_name = 'djangoca',
+  String                    $django_ca_log_level = 'INFO',
   Boolean                   $legacy_ca = false,
   Optional[String]          $default_ca_serial = undef,
 ) {
