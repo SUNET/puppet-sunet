@@ -9,6 +9,9 @@ services:
 <% end -%>
       - '<%= @keys_dir %>:/app/keys:ro'
       - '<%= @metadata_dir %>:/app/metadata:ro'
+<% @extra_volumes.each do |extra_volume| -%>
+      - '<%= extra_volume %>'
+<% end -%>
     ports:
       - <%= @expose_port %>:8080
     command: ['/app/config/proxy.toml']

@@ -18,6 +18,10 @@
 #   These values are Hiera secret keys, normally from per-host or shared eyaml;
 #   only the key names and destination paths should be in ordinary git data.
 #
+# `extra_volumes` is a list of additional compose volume entries, e.g.
+# `['/opt/tunnelbana/python:/app/python:ro']`. The host paths are not created
+# by this class; manage them where the files are installed.
+#
 # Every `frontend`/`backend` of type `saml2` in `tunnelbana_proxy_conf` gets a
 # key and certificate in `$keys_dir` named `<frontend|backend>-<name>.key` and
 # `.pem` (name lowercased, non-alphanumerics replaced by `_`). The TOML must
@@ -39,6 +43,7 @@ class sunet::tunnelbana(
   String                  $keys_dir         = '/opt/tunnelbana/keys',
   String                  $metadata_dir     = '/opt/tunnelbana/metadata',
   Integer                 $expose_port      = 443,
+  Array[String]           $extra_volumes    = [],
 ) {
   # Only notify the service if it already exists on disk. This mirrors
   # `sunet::satosa` and avoids restart attempts during first install.
