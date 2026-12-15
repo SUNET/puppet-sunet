@@ -39,7 +39,7 @@ class sunet::nftables::init(
 
       service { 'ulogd2':
         ensure => 'running',
-        enable => 'enabled',
+        enable => true,
       }
 
       file { '/etc/nftables/conf.d/999-log.nft':
