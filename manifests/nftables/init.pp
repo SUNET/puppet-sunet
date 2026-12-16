@@ -26,20 +26,22 @@ class sunet::nftables::init(
     }
 
     if ($default_log) {
-      include sunet::packages::ulogd2
-
       file { '/etc/ulogd.conf':
         ensure  => 'file',
         owner   => 'root',
         group   => 'root',
         mode    => '0600',
         content => template('sunet/nftables/ulogd.conf.erb'),
+        before  => Class['sunet::packages::ulogd2'],
         notify  => Service['ulogd2'],
       }
 
+      include sunet::packages::ulogd2
+
       service { 'ulogd2':
-        ensure => 'running',
-        enable => true,
+        ensure  => 'running',
+        enable  => true,
+        require => Class['sunet::packages::ulogd2'],
       }
 
       file { '/etc/nftables/conf.d/999-log.nft':
