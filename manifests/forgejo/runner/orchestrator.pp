@@ -81,6 +81,14 @@ class sunet::forgejo::runner::orchestrator (
     mode    => '0700',
   }
 
+  file { '/opt/forgejo-runner-orchestrator/libexec/runner-cleanup':
+    ensure  => 'file',
+    content => template('sunet/forgejo/runner-cleanup.erb'),
+    owner   => 'root',
+    group   => 'root',
+    mode    => '0700',
+  }
+
   file { '/opt/forgejo-runner-orchestrator/libexec/cleanup-runners':
     ensure  => 'file',
     content => template('sunet/forgejo/cleanup-runners.erb'),

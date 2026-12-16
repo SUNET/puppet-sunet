@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Run by dirigenten (--cleanup-exec) after the VM has been destroyed. Deletes
+# the runner created by runner-registration so that runners whose VM never ran
+# a job do not pile up. An ephemeral runner that did run its job is already
+# deleted by Forgejo, which shows up as 404 and is fine.
+
+set -eu -o pipefail
+
+id_file=/tmp/id
+
+if [[ ! -s "${id_file}" ]]; then
+  echo "runner-cleanup: no runner id recorded, nothing to delete"
+  exit 0
+fi
+
+id=$(cat "${id_file}")
+if [[ ! "${id}" =~ ^[0-9]+$ ]]; then
+  echo "runner-cleanup: refusing to use non-numeric runner id '${id}'" >&2
+  exit 1
+fi
+
+status=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+  -H 'Authorization: Bearer <%= @forgejo_registration_token %>' \
+  'https://<%= @forgejo_instance %>/api/v1/admin/actions/runners/'"${id}")
+
+case "${status}" in
+  204)
+    echo "runner-cleanup: deleted unused runner ${id}"
+    ;;
+  404)
+    echo "runner-cleanup: runner ${id} already gone"
+    ;;
+  *)
+    echo "runner-cleanup: deleting runner ${id} failed with HTTP ${status}" >&2
+    exit 1
+    ;;
+esac
+
+# Only forget the id once the runner is verified gone, so a failed delete is
+# not repeated against a stale id from a later iteration.
+rm -f "${id_file}"

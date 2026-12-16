@@ -18,6 +18,10 @@
 #   These values are Hiera secret keys, normally from per-host or shared eyaml;
 #   only the key names and destination paths should be in ordinary git data.
 #
+# `extra_volumes` is a list of additional compose volume entries, e.g.
+# `['/opt/tunnelbana/python:/app/python:ro']`. The host paths are not created
+# by this class; manage them where the files are installed.
+#
 # Every `frontend`/`backend` of type `saml2` in `tunnelbana_proxy_conf` gets a
 # key and certificate in `$keys_dir` named `<frontend|backend>-<name>.key` and
 # `.pem` (name lowercased, non-alphanumerics replaced by `_`). The TOML must
@@ -26,6 +30,12 @@
 # A key is taken from Hiera `tunnelbana_<end>_<name>_key` (and optionally
 # `tunnelbana_<end>_<name>_cert`) when set, otherwise a self-signed pair is
 # generated; see `sunet::tunnelbana::saml2_keypair`.
+#
+# Every `frontend` of type `oidc` gets an ES256 signing key in `$keys_dir`
+# named `frontend-<name>.key` (name lowercased, non-alphanumerics replaced by
+# `_`). Point `signing_key_path` at it, e.g. `/app/keys/frontend-oidc.key`. A
+# key is taken from Hiera `tunnelbana_frontend_<name>_key` when set, otherwise
+# one is generated once; see `sunet::tunnelbana::oidc_signing_key`.
 class sunet::tunnelbana(
   String                  $image            = 'docker.sunet.se/tunnelbana',
   String                  $tunnelbana_tag   = '0.5.0',
@@ -33,6 +43,7 @@ class sunet::tunnelbana(
   String                  $keys_dir         = '/opt/tunnelbana/keys',
   String                  $metadata_dir     = '/opt/tunnelbana/metadata',
   Integer                 $expose_port      = 443,
+  Array[String]           $extra_volumes    = [],
 ) {
   # Only notify the service if it already exists on disk. This mirrors
   # `sunet::satosa` and avoids restart attempts during first install.
@@ -103,6 +114,21 @@ class sunet::tunnelbana(
         require           => File[$keys_dir],
         before            => Sunet::Docker_compose['tunnelbana_compose'],
       }
+    }
+  }
+
+  $oidc_frontends = pick($proxy_conf['frontend'], []).filter |$e| { $e['type'] == 'oidc' }
+  $oidc_frontends.each |$e| {
+    if $e['name'] == undef {
+      fail('tunnelbana: frontend of type oidc requires a name')
+    }
+    $oidc_slug = regsubst(downcase($e['name']), '[^0-9a-z]', '_', 'G')
+    sunet::tunnelbana::oidc_signing_key { "frontend-${oidc_slug}":
+      slug              => $oidc_slug,
+      keys_dir          => $keys_dir,
+      service_to_notify => $service_to_notify,
+      require           => File[$keys_dir],
+      before            => Sunet::Docker_compose['tunnelbana_compose'],
     }
   }
 
