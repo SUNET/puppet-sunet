@@ -1,23 +1,77 @@
 #!/usr/bin/env bash
+#
+# molly-guard check: don't reboot a VM that still holds valkey master roles,
+# or while the cluster is degraded. Fix with: valkey-connect --drain
 
 set -e
+
+# 1 = abort the reboot, 0 = only warn
+BLOCK_REBOOT=1
 
 # Configuration variables
 VALKEY_PASSWORD=$(eyaml decrypt -f /etc/hiera/data/local.eyaml --pkcs7-private-key=/etc/hiera/eyaml/private_key.pkcs7.pem --pkcs7-public-key=/etc/hiera/eyaml/public_certkey.pkcs7.pem | awk '/^valkey_password: /{print $2}')
 TLS_CERT="/opt/valkey/cert/cert.pem"
 TLS_KEY="/opt/valkey/cert/privkey.pem"
-CA_CERT=<%= @ca_cert_path %>
+CA_CERT="<%= @ca_cert_path %>"
 HOSTNAME="$(hostname -f)"
 
+# Pass the password via environment so it does not show up in the process list
+export VALKEYCLI_AUTH="${VALKEY_PASSWORD}" REDISCLI_AUTH="${VALKEY_PASSWORD}"
+
+shout() {
+  if command -v cowsay >/dev/null 2>&1; then
+    echo "$*" | cowsay >&2
+  else
+    echo "$*" >&2
+  fi
+}
+
 echo "Checking valkey cluster status, please standby..."
-cluster_status=$(<%= @cli_client %> -a "${VALKEY_PASSWORD}" --tls --cert "${TLS_CERT}" --key "${TLS_KEY}" --cacert "${CA_CERT}" -h "${HOSTNAME}" cluster nodes 2>/dev/null)
 
-my_ip=$(echo "${cluster_status}" | grep myself, | awk '{print $2}' | cut -d : -f 1)
-
-masters_on_host=$(echo "${cluster_status}" | grep "${my_ip}" | grep -c master)
-
-if [ "${masters_on_host}" -gt 1 ]; then
-	echo "WARNING! This machine is master for multiple shards! Maybe do a failover before reboot?" | cowsay
-else
-	echo "Valkey cluster is ready for reboot"
+# If the local node can't be queried it can't be serving as a master either,
+# so don't block the reboot, but say so.
+if ! cluster_status=$(<%= @cli_client %> --no-auth-warning --tls --cert "${TLS_CERT}" --key "${TLS_KEY}" --cacert "${CA_CERT}" -h "${HOSTNAME}" cluster nodes 2>/dev/null) || [ -z "${cluster_status}" ]; then
+  echo "WARNING: could not query the local valkey node, assuming it holds no master roles." >&2
+  exit 0
 fi
+
+# CLUSTER NODES: <id> <ip:port@cport,hostname> <flags> <master-id> <ping> <pong> <epoch> <link-state> [slots]
+my_ip=$(echo "${cluster_status}" | awk '$3 ~ /myself/ { split($2, a, ":"); print a[1]; exit }')
+if [ -z "${my_ip}" ]; then
+  echo "WARNING: could not find this node in CLUSTER NODES, assuming it holds no master roles." >&2
+  exit 0
+fi
+
+# Master roles on this host (exact IP match, failed nodes ignored)
+masters_on_host=$(echo "${cluster_status}" | awk -v ip="${my_ip}" '
+  { split($2, a, ":") }
+  a[1] == ip && $3 ~ /master/ && $3 !~ /fail/ { c++ }
+  END { print c + 0 }')
+
+# Nodes anywhere in the cluster that are failed or disconnected
+unhealthy_nodes=$(echo "${cluster_status}" | awk '
+  $3 ~ /fail|noaddr|handshake/ || $8 != "connected" { c++ }
+  END { print c + 0 }')
+
+problems=0
+
+if [ "${masters_on_host}" -gt 0 ]; then
+  shout "WARNING! This machine still holds ${masters_on_host} valkey master role(s). Run: valkey-connect --drain"
+  problems=1
+fi
+
+if [ "${unhealthy_nodes}" -gt 0 ]; then
+  shout "WARNING! ${unhealthy_nodes} valkey node(s) in the cluster are failed or disconnected. Wait until the cluster has recovered."
+  problems=1
+fi
+
+if [ "${problems}" -eq 0 ]; then
+  echo "Valkey cluster is ready for reboot"
+  exit 0
+fi
+
+if [ "${BLOCK_REBOOT}" -eq 1 ]; then
+  echo "Aborting reboot." >&2
+  exit 1
+fi
+exit 0

@@ -2,49 +2,116 @@
 # @param receive_otel                     Feature flag to enable the LGTM stack
 # @param otel_retention                   Number of hours to keep logs, metrics and traces, defaults to 3 months
 # @param naemon_automatic_repo_hosts      Option to skip the automatic monitoring of hosts in the ops-repo where the server resides
-#
+# @param grafana_log_level                Configure grafana log level: debug, info, warn, error
+# @param grafana_visual_refresh           Try out Grafana's new visual UI (public preview, requires grafana_tag 13.3 or newer)
+# @param mimir_log_level                  Configure mimir log level: debug, info, warn, error
+
 class sunet::naemon_monitor (
   String $domain,
+  String $pull_policy                    = 'missing',
   Enum['acme-c','acme-d'] $acme_protocol = 'acme-c',
-  Boolean $enable_nocsection = false,
-  String $influx_password = lookup('influx_password', String, undef, ''),
-  String $naemon_tag = 'latest',
-  Array $naemon_extra_volumes = [],
-  Array $thruk_extra_volumes = [],
-  Array $resolvers = [],
-  String $thruk_tag = 'latest',
-  Array $thruk_admins = ['placeholder'],
-  Array $thruk_users = [],
-  Array[String] $thruk_allow_clients = ['any'],
-  String $influxdb_tag = '1.8',
-  String $histou_tag = 'latest',
-  String $nagflux_tag = 'latest',
-  String $grafana_tag = '12.1.1',
-  String $grafana_default_role = 'Viewer',
-  String $loki_tag = '3.5.7',
-  String $mimir_tag = '2.17.1',
-  Array[String] $mimir_extra_flags = [],
-  String $tempo_tag = '2.9.0',
-  String $alloy_tag = 'v1.11.2',
-  Hash $manual_hosts = {},
-  Hash $additional_entities = {},
-  Hash $regexp_based_groups = {
+  Boolean $enable_nocsection             = false,
+  String $influx_password                = lookup('influx_password', String, undef, ''),
+  String $naemon_image                   = 'docker.sunet.se/naemon',
+  String $naemon_tag                     = 'latest',
+  Array $naemon_extra_volumes            = [],
+  Array $thruk_extra_volumes             = [],
+  Array $resolvers                       = [],
+  String $thruk_image                    = 'docker.sunet.se/thruk',
+  String $thruk_tag                      = 'latest',
+  Array $thruk_admins                    = ['placeholder'],
+  Array $thruk_users                     = [],
+  Array[String] $thruk_allow_clients     = ['any'],
+  String $influxdb_tag                   = '1.8',
+  String $histou_image                   = 'docker.sunet.se/histou',
+  String $histou_tag                     = 'latest',
+  String $nagflux_image                  = 'docker.sunet.se/nagflux',
+  String $nagflux_tag                    = 'latest',
+  String $grafana_tag                    = '12.1.1',
+  String $grafana_default_role           = 'Viewer',
+  Boolean $grafana_visual_refresh        = false,
+  Enum[
+    'debug',
+    'info',
+    'warn',
+    'error'
+  ] $grafana_log_level                   = 'info',
+  String $loki_tag                       = '3.5.7',
+  String $mimir_tag                      = '2.17.1',
+  Enum[
+    'debug',
+    'info',
+    'warn',
+    'error'
+  ] $mimir_log_level                     = 'info',
+  Array[String] $mimir_extra_flags       = [],
+  String $tempo_tag                      = '2.9.0',
+  String $alloy_tag                      = 'v1.11.2',
+  Hash $manual_hosts                     = {},
+  Hash $additional_entities              = {},
+  Hash $regexp_based_groups              = {
         'prod' => '.*-prod-.*',
         'test' => '.*-test-.*',
         'lab' => '.*-lab-.*',
         'qa' => '.*-qa-.*',
   },
-  String $nrpe_group = 'nrpe',
-  String $interface = 'ens3',
-  Array $exclude_hosts = [],
-  Boolean $naemon_automatic_repo_hosts = true,
-  Optional[String] $default_host_group = undef,
+  String $nrpe_group                     = 'nrpe',
+  String $interface                      = 'ens3',
+  Array $exclude_hosts                   = [],
+  Boolean $naemon_automatic_repo_hosts   = true,
+  Optional[String] $default_host_group   = undef,
   Array[Optional[String]] $optout_checks = [],
-  Optional[Boolean] $receive_otel = false,
-  String $otel_retention = '2232h',
-  Boolean $nsca          = false,
+  Optional[Boolean] $receive_otel        = false,
+  String $otel_retention                 = '2232h',
+  Boolean $nsca                          = false,
 ) {
   include sunet::systemd_reload
+
+  # Only the image built from github.com/SUNET (platform.sunet.se/platform/thruk)
+  # has the user access control (allowed users file and reload-access.sh).
+  # Older images ignore it, and the new image lets nobody in without the file,
+  # so this is derived from the image rather than being a separate setting.
+  $thruk_access_control = $thruk_image =~ /^platform\.sunet\.se\/platform\/thruk$/
+
+  # Tempo 3.1+ drops the compactor, opencensus and local-blocks; the template branches on this.
+  # 'latest' is treated as 3.x. A leading 'v' is ignored.
+  $tempo_version    = regsubst($tempo_tag, '^v', '')
+  $tempo_v3_1_plus  = $tempo_version == 'latest' or (
+    $tempo_version =~ /^\d+(\.\d+)*/ and versioncmp($tempo_version, '3.1') >= 0
+  )
+
+  # Grafana 13+ disables scripted dashboards (used by Histou) by default and no
+  # longer converts the removed "graph" panel type; grafana.ini and histou.js branch on this.
+  # 'latest' is treated as 13.x. A leading 'v' is ignored.
+  $grafana_version = regsubst($grafana_tag, '^v', '')
+  $grafana_v13_plus = $grafana_version == 'latest' or (
+    $grafana_version =~ /^\d+(\.\d+)*/ and versioncmp($grafana_version, '13') >= 0
+  )
+
+  # The influxdb 1.13+ images run as the unprivileged influxdb user (1500:1500)
+  # instead of root, and fail with "permission denied" on root-owned data.
+  $influxdb_runs_as_user = $influxdb_tag =~ /^\d+(\.\d+)*/ and
+    versioncmp($influxdb_tag, '1.13') >= 0 and versioncmp($influxdb_tag, '2') < 0
+
+  if $influxdb_runs_as_user {
+    # Also covers fresh hosts, where Docker would otherwise create the bind mount as root.
+    file { '/var/lib/influxdb':
+      ensure => directory,
+      owner  => '1500',
+      group  => '1500',
+      mode   => '0755',
+    }
+    # Hand existing data over to the influxdb user. Runs only when something
+    # isn't owned by 1500, so it's a no-op once fixed.
+    exec { 'influxdb-chown-data':
+      command  => 'chown -R 1500:1500 /var/lib/influxdb',
+      onlyif   => 'find /var/lib/influxdb ! -user 1500 -print -quit | grep -q .',
+      path     => ['/usr/bin', '/bin'],
+      provider => shell,
+      require  => File['/var/lib/influxdb'],
+      before   => Sunet::Docker_compose['naemon_monitor'],
+    }
+  }
 
   $naemon_container = $::facts['dockerhost2'] ? {
     'yes' => 'naemon_monitor-naemon-1',
@@ -100,11 +167,13 @@ class sunet::naemon_monitor (
   }
   # Add automatic reload of apache on cert renewal for acme-d
   if $acme_protocol == 'acme-d' {
+    include sunet::packages::certbot
     file { '/etc/letsencrypt/renewal-hooks/deploy/certbot-acmed-renew-deploy-hook':
       ensure  => 'file',
       mode    => '0755',
       owner   => 'root',
-      content => file('sunet/naemon_monitor/certbot-acmed-renew-deploy-hook')
+      content => file('sunet/naemon_monitor/certbot-acmed-renew-deploy-hook'),
+      before  => Class['sunet::certbot::acmed']
     }
   }
 
@@ -121,10 +190,38 @@ class sunet::naemon_monitor (
   $thruk_users_string = inline_template('READONLY_USERS=<%- @thruk_users.each do |user| -%><%= user %>,<%- end -%>')
   $thruk_env = [$thruk_admins_string, $thruk_users_string]
 
+  # Names or globs (* and ?) that may log in to Thruk, Grafana and histou.
+  # The Thruk container applies the file with a graceful Apache reload, so
+  # changes need no container restart. An empty file lets nobody in.
+  if $thruk_access_control {
+    $thruk_access_users = unique($thruk_admins + $thruk_users)
+    file { '/opt/naemon_monitor/access':
+      ensure => directory,
+      owner  => 'root',
+      group  => 'root',
+      mode   => '0755',
+    }
+    file { '/opt/naemon_monitor/access/allowed-users.txt':
+      ensure  => file,
+      owner   => 'root',
+      group   => 'root',
+      mode    => '0644',
+      content => inline_template("<% @thruk_access_users.each do |user| -%><%= user %>\n<% end -%>"),
+      require => File['/opt/naemon_monitor/access'],
+      notify  => Exec['reload-thruk-access'],
+    }
+    exec { 'reload-thruk-access':
+      command     => '/usr/bin/docker exec naemon_monitor-thruk-1 /usr/local/bin/reload-access.sh',
+      onlyif      => '/usr/bin/docker ps -q --filter name=^naemon_monitor-thruk-1$ | /bin/grep -q .',
+      provider    => shell,
+      refreshonly => true,
+    }
+  }
+
   if $influx_password == '' {
     err('ERROR: influx password not set')
   }
-  $influx_env = ['INFLUXDB_ADMIN_USER=admin',"INFLUXDB_ADMIN_PASSWORD=${influx_password}", 'INFLUXDB_DB=nagflux']
+  $influx_env = ['INFLUXDB_ADMIN_USER=admin',"INFLUXDB_ADMIN_PASSWORD=${influx_password}", 'INFLUXDB_DB=nagflux', 'INFLUXDB_REPORTING_DISABLED=true']
   $nagflux_env = ["INFLUXDB_ADMIN_PASSWORD=${influx_password}"]
 
   file { '/etc/systemd/system/sunet-naemon_monitor.service.d/':
@@ -185,9 +282,13 @@ class sunet::naemon_monitor (
     group   => 'root',
     owner   => 'root',
   }
+  $histou_js_template = $grafana_v13_plus ? {
+    true    => 'sunet/naemon_monitor/histou-grafana13x.js.erb',
+    default => 'sunet/naemon_monitor/histou.js',
+  }
   file { '/opt/naemon_monitor/histou.js':
     ensure  => file,
-    content => template('sunet/naemon_monitor/histou.js'),
+    content => template($histou_js_template),
     mode    => '0644',
     group   => 'root',
     owner   => 'root',
@@ -221,20 +322,35 @@ class sunet::naemon_monitor (
     package { ['sqlite3']: ensure => 'present' }
 
     # Grafana can only use one group via the apache proxy auth module, so we cheat and make everyone Viewers
-    # and admins will be set with the sql below.
-    $allowed_users_string = join($thruk_admins + $thruk_users,' ')
-    $thruk_admins.each |$user| {
-      exec { "set-admin for ${user}":
-        command => "sqlite3 /opt/naemon_monitor/grafana/grafana.db \"update user set is_admin=1 where login='${user}';UPDATE org_user SET role = 'Admin' WHERE user_id=(SELECT id from user where login='${user}');\"",
-        onlyif  => 'test -f /opt/naemon_monitor/grafana/grafana.db'
-      }
-    }
-    file { '/opt/naemon_monitor/groups.txt':
+    # and admins will be set with the sql below. Admins in thruk_admins are promoted and users that are
+    # Admin but no longer listed are demoted to the default role. The built-in "admin" user is never
+    # touched, and Editor/Viewer roles set by hand in Grafana are left alone.
+    $grafana_admins_sql = join($thruk_admins.map |$user| { "'${regsubst($user, "'", "''", 'G')}'" }, ',')
+    $grafana_keep_sql = join(["'admin'", $grafana_admins_sql].filter |$item| { $item != '' }, ',')
+    file { '/opt/naemon_monitor/grafana-sync-admins.sql':
       ensure  => file,
-      content => inline_template('editors:<%= @allowed_users_string-%>'),
+      content => @("SQL"),
+        UPDATE user SET is_admin=1 WHERE login IN (${grafana_admins_sql});
+        UPDATE org_user SET role='Admin'
+          WHERE user_id IN (SELECT id FROM user WHERE login IN (${grafana_admins_sql}));
+        UPDATE user SET is_admin=0 WHERE is_admin=1 AND login NOT IN (${grafana_keep_sql});
+        UPDATE org_user SET role='${grafana_default_role}' WHERE role='Admin'
+          AND user_id IN (SELECT id FROM user WHERE login NOT IN (${grafana_keep_sql}));
+        | SQL
       mode    => '0644',
       group   => 'root',
       owner   => 'root',
+    }
+    exec { 'sync-grafana-admins':
+      command  => 'sqlite3 /opt/naemon_monitor/grafana/grafana.db < /opt/naemon_monitor/grafana-sync-admins.sql',
+      onlyif   => 'test -f /opt/naemon_monitor/grafana/grafana.db',
+      provider => shell,
+      require  => [Package['sqlite3'], File['/opt/naemon_monitor/grafana-sync-admins.sql']],
+    }
+    # groups.txt was never mounted into the Thruk container, so it was never used.
+    # This can be removed when the class is run on all machines.
+    file { '/opt/naemon_monitor/groups.txt':
+      ensure => absent,
     }
     file { '/opt/naemon_monitor/grafana-provisioning/datasources/loki.yaml':
       ensure  => file,

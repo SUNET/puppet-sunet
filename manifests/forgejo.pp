@@ -29,21 +29,6 @@ class sunet::forgejo (
   $s3_access_key = lookup('s3_access_key', undef, undef, undef)
   $s3_host       = lookup('s3_host', undef, undef, 's3.sto4.safedc.net')
 
-  # Nginx stuff
-  file{ '/opt/nginx':
-    ensure => directory,
-  }
-  $nginx_dirs = ['conf', 'dhparam', 'html', 'vhost', 'template']
-  $nginx_dirs.each|$dir| {
-    file{ "/opt/nginx/${dir}":
-      ensure => directory,
-    }
-  }
-  file{ '/opt/nginx/template/nginx.tmpl':
-    ensure  => file,
-    content => template('sunet/forgejo/nginx.tmpl'),
-    mode    => '0644',
-  }
   # Compose
   sunet::docker_compose { 'forgejo':
     content          => template('sunet/forgejo/docker-compose.yaml.erb'),
@@ -93,6 +78,19 @@ class sunet::forgejo (
     group   => 'root',
     mode    => '0644',
   }
+  -> file{ ['/opt/forgejo/caddy', '/opt/forgejo/caddy/data', '/opt/forgejo/caddy/config']:
+    ensure => directory,
+    owner  => 'root',
+    group  => 'root',
+    mode   => '0751',
+  }
+  -> file{ '/opt/forgejo/Caddyfile':
+    ensure  => file,
+    content => template('sunet/forgejo/Caddyfile.erb'),
+    owner   => 'root',
+    group   => 'root',
+    mode    => '0644',
+  }
   -> file{ '/opt/forgejo/config/app.ini':
     ensure  => file,
     content => template('sunet/forgejo/app.ini.erb'),
@@ -137,10 +135,9 @@ ExecStartPost=/usr/bin/docker compose -f /opt/forgejo/docker-compose.yaml exec -
       paths        => ['/opt/forgejo/backups'],
       minute       => '20',
       hour         => '2',
-      keep_daily   => 1,
-      keep_weekly  => 1,
-      keep_monthly => 1,
-      keep_yearly  => 1,
+      keep_daily   => 7,
+      keep_monthly => 12,
+      keep_yearly  => 10,
       # The key is the filename under the job's pre.d, so the '10-' prefix is what used to
       # be the hook's order parameter. Declaring the hook as part of the job is what lets
       # the job's cron entry depend on it, so cron can no longer fire before the hook that
@@ -155,11 +152,6 @@ ExecStartPost=/usr/bin/docker compose -f /opt/forgejo/docker-compose.yaml exec -
   }
 
   if $::facts['sunet_nftables_enabled'] == 'yes' {
-    sunet::nftables::docker_expose { 'forgejo_80_port' :
-      iif           => $interface,
-      allow_clients => 'any',
-      port          => 80,
-    }
     sunet::nftables::docker_expose { 'forgejo_443_port' :
       iif           => $interface,
       allow_clients => 'any',
@@ -173,7 +165,7 @@ ExecStartPost=/usr/bin/docker compose -f /opt/forgejo/docker-compose.yaml exec -
   } else {
     sunet::misc::ufw_allow { 'forgejo_ports':
       from => 'any',
-      port => ['80', '443', '22022'],
+      port => ['443', '22022'],
     }
   }
 }
