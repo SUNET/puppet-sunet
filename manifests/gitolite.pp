@@ -39,6 +39,7 @@ class sunet::gitolite(
         case $_ssh_key {
             undef: {
                 sunet::snippets::ssh_keygen { "${home}/admin": }
+                -> Exec['gitolite-setup']
             }
             default: {
                 file { "${home}/admin":
@@ -48,7 +49,8 @@ class sunet::gitolite(
                     group   => 'root',
                     content => inline_template('<%= @_ssh_key %>'),
                 }
-                sunet::snippets::ssh_pubkey_from_privkey { "${home}/admin": }
+                -> sunet::snippets::ssh_pubkey_from_privkey { "${home}/admin": }
+                -> Exec['gitolite-setup']
             }
         }
     } elsif $save_private_admin_key_on_server == false {
@@ -59,6 +61,7 @@ class sunet::gitolite(
             group   => 'root',
             content => inline_template('<%= @gitolite_initial_public_admin_key %>'),
         }
+        -> Exec['gitolite-setup']
     }
 
     package {'gitolite3': ensure => latest }
