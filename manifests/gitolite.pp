@@ -29,6 +29,10 @@ class sunet::gitolite(
         default => $ssh_key
     }
 
+    if $facts['gitolite_admin_key_in_use'] {
+        warning("sunet::gitolite: the bootstrap user 'admin' still has rights in gitolite-admin, retire it")
+    }
+
     file { ["${home}/.gitolite","${home}/.gitolite/logs"]:
         ensure => directory,
         owner  => $username,
