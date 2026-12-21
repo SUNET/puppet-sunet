@@ -1,0 +1,16 @@
+#
+# Maintained by puppet - don't edit by hand
+# Source: puppet-sunet/templates/apache2/ports.conf.erb
+#
+
+<% unless @https_only -%>
+Listen 80
+<% end -%>
+
+<IfModule ssl_module>
+    Listen 443
+</IfModule>
+
+<IfModule mod_gnutls.c>
+    Listen 443
+</IfModule>
