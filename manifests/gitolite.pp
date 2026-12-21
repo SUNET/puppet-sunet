@@ -115,10 +115,10 @@ class sunet::gitolite(
             content => template('sunet/gitolite/usr.lib.git-core.git-daemon.erb'),
         }
 
-        apparmor::profile { 'usr.share.gitolite3.gitolite-shell':
+        sunet::apparmor::profile { 'usr.share.gitolite3.gitolite-shell':
             source => '/etc/apparmor-cosmos/usr.share.gitolite3.gitolite-shell',
         }
-        apparmor::profile { 'usr.lib.git-core.git-daemon':
+        sunet::apparmor::profile { 'usr.lib.git-core.git-daemon':
             source => '/etc/apparmor-cosmos/usr.lib.git-core.git-daemon',
         }
     }

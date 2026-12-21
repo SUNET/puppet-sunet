@@ -114,7 +114,7 @@ class sunet::cgit(
         content => template('sunet/cgit/usr.lib.cgit.cgit.cgi.erb'),
     }
 
-    apparmor::profile { 'usr.lib.cgit.cgit.cgi':
+    sunet::apparmor::profile { 'usr.lib.cgit.cgit.cgi':
         source => '/etc/apparmor-cosmos/usr.lib.cgit.cgit.cgi',
     }
 
