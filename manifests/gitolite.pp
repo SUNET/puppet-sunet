@@ -76,8 +76,11 @@ class sunet::gitolite(
         content => template('sunet/gitolite/gitolite-rc.erb'),
     }
 
+    # The admin key is only used to create gitolite-admin. Passing it to an
+    # existing installation would add it back to the repository on every run.
     -> exec {'gitolite-setup':
-        command     => "gitolite setup -pk ${home}/admin.pub",
+        command     => "if test -d ${home}/repositories/gitolite-admin.git; then gitolite setup; else gitolite setup -pk ${home}/admin.pub; fi",
+        provider    => shell,
         user        => $username,
         environment => ["HOME=${home}"]
     }
