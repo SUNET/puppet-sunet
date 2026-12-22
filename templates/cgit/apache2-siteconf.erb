@@ -25,8 +25,13 @@
         ServerName <%= @public_hostname %>
         ServerAdmin hostmaster@sunet.se
 
+<% if @syslog -%>
+        ErrorLog syslog:local6
+        CustomLog "|/usr/bin/logger -t cgit-access -p local6.info" combined
+<% else -%>
         ErrorLog ${APACHE_LOG_DIR}/<%= @fqdn -%>-error.log
         CustomLog ${APACHE_LOG_DIR}/<%= @fqdn -%>-access.log combined
+<% end -%>
 
         SSLEngine on
         SSLCertificateFile <%= @ssl_cert %>

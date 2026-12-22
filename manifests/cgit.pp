@@ -11,6 +11,7 @@ class sunet::cgit(
     String  $git_group       = 'git',
     Boolean $disallow_robots = true,
     Boolean $https_only      = false,
+    Boolean $syslog          = false, # log to syslog (local6) instead of files in /var/log/apache2
     Enum['legacy', 'tlsref-6.0-intermediate'] $tls_profile = 'legacy',
     Optional[String] $tls_cert = undef, # fullchain file; unset: dehydrated layout with separate chain
     Optional[String] $tls_key  = undef, # set together with tls_cert
