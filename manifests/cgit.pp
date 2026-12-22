@@ -10,7 +10,25 @@ class sunet::cgit(
     String  $www_user        = 'www-data',
     String  $git_group       = 'git',
     Boolean $disallow_robots = true,
+    Boolean $https_only      = false,
+    Boolean $syslog          = false, # log to syslog (local6) instead of files in /var/log/apache2
+    Enum['legacy', 'tlsref-6.0-intermediate'] $tls_profile = 'legacy',
+    Optional[String] $tls_cert = undef, # fullchain file; unset: dehydrated layout with separate chain
+    Optional[String] $tls_key  = undef, # set together with tls_cert
 ) {
+    if ($tls_cert == undef) != ($tls_key == undef) {
+        fail('sunet::cgit: tls_cert and tls_key must be set together')
+    }
+    if $tls_cert {
+        $ssl_cert  = $tls_cert
+        $ssl_key   = $tls_key
+        $ssl_chain = undef
+    } else {
+        $ssl_cert  = "/etc/ssl/certs/${fqdn}.crt"
+        $ssl_key   = "/etc/ssl/private/${fqdn}.key"
+        $ssl_chain = "/etc/ssl/certs/${fqdn}-chain.crt"
+    }
+
     # How to configure access to repositories with cgit and gitolite:
     #
     # In gitolite-admin/conf/gitolite.conf:
@@ -37,18 +55,6 @@ class sunet::cgit(
 
     -> exec { 'let web user read git repos':
         command => "adduser ${www_user} ${git_group}",
-    }
-
-    exec { 'disable status module':
-        command => 'a2dismod status',
-        onlyif  => 'test -L /etc/apache2/mods-enabled/status.conf',
-        notify  => Service['apache2'],
-    }
-
-    exec { 'disable 000-default':
-        command => 'a2dissite 000-default',
-        onlyif  => 'test -L /etc/apache2/sites-enabled/000-default.conf',
-        notify  => Service['apache2'],
     }
 
     exec { 'disable default cgit configuration':
@@ -92,7 +98,7 @@ class sunet::cgit(
     exec { 'enable 010-cgit':
         command => 'a2ensite 010-cgit',
         creates => '/etc/apache2/sites-enabled/010-cgit.conf',
-        onlyif  => "test -s /etc/ssl/certs/${fqdn}.crt",
+        onlyif  => "test -s ${ssl_cert}",
         notify  => Service['apache2'],
     }
 
@@ -109,7 +115,7 @@ class sunet::cgit(
         content => template('sunet/cgit/usr.lib.cgit.cgit.cgi.erb'),
     }
 
-    apparmor::profile { 'usr.lib.cgit.cgit.cgi':
+    sunet::apparmor::profile { 'usr.lib.cgit.cgit.cgi':
         source => '/etc/apparmor-cosmos/usr.lib.cgit.cgit.cgi',
     }
 

@@ -29,6 +29,10 @@ class sunet::gitolite(
         default => $ssh_key
     }
 
+    if $facts['gitolite_admin_key_in_use'] {
+        warning("sunet::gitolite: the bootstrap user 'admin' still has rights in gitolite-admin, retire it")
+    }
+
     file { ["${home}/.gitolite","${home}/.gitolite/logs"]:
         ensure => directory,
         owner  => $username,
@@ -39,6 +43,7 @@ class sunet::gitolite(
         case $_ssh_key {
             undef: {
                 sunet::snippets::ssh_keygen { "${home}/admin": }
+                -> Exec['gitolite-setup']
             }
             default: {
                 file { "${home}/admin":
@@ -48,7 +53,8 @@ class sunet::gitolite(
                     group   => 'root',
                     content => inline_template('<%= @_ssh_key %>'),
                 }
-                sunet::snippets::ssh_pubkey_from_privkey { "${home}/admin": }
+                -> sunet::snippets::ssh_pubkey_from_privkey { "${home}/admin": }
+                -> Exec['gitolite-setup']
             }
         }
     } elsif $save_private_admin_key_on_server == false {
@@ -59,6 +65,7 @@ class sunet::gitolite(
             group   => 'root',
             content => inline_template('<%= @gitolite_initial_public_admin_key %>'),
         }
+        -> Exec['gitolite-setup']
     }
 
     package {'gitolite3': ensure => latest }
@@ -69,8 +76,11 @@ class sunet::gitolite(
         content => template('sunet/gitolite/gitolite-rc.erb'),
     }
 
+    # The admin key is only used to create gitolite-admin. Passing it to an
+    # existing installation would add it back to the repository on every run.
     -> exec {'gitolite-setup':
-        command     => "gitolite setup -pk ${home}/admin.pub",
+        command     => "if test -d ${home}/repositories/gitolite-admin.git; then gitolite setup; else gitolite setup -pk ${home}/admin.pub; fi",
+        provider    => shell,
         user        => $username,
         environment => ["HOME=${home}"]
     }
@@ -115,10 +125,10 @@ class sunet::gitolite(
             content => template('sunet/gitolite/usr.lib.git-core.git-daemon.erb'),
         }
 
-        apparmor::profile { 'usr.share.gitolite3.gitolite-shell':
+        sunet::apparmor::profile { 'usr.share.gitolite3.gitolite-shell':
             source => '/etc/apparmor-cosmos/usr.share.gitolite3.gitolite-shell',
         }
-        apparmor::profile { 'usr.lib.git-core.git-daemon':
+        sunet::apparmor::profile { 'usr.lib.git-core.git-daemon':
             source => '/etc/apparmor-cosmos/usr.lib.git-core.git-daemon',
         }
     }
