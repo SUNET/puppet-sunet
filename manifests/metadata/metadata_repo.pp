@@ -5,13 +5,19 @@ class sunet::metadata::metadata_repo(
   Optional[Boolean] $update_by_cron = false,
   Optional[Boolean] $signed_repo = false,
   Optional[String] $id_file = undef,
+  Enum['ssh', 'https'] $protocol = 'ssh',
 ) {
   $host = $hostname ? {
     undef   => $title,
     default => $hostname
   }
 
-  if ($id_file) {
+  $source = $protocol ? {
+    'https' => "https://${host}/${repo}",
+    default => "git@${host}:${repo}",
+  }
+
+  if ($id_file and $protocol == 'ssh') {
     sunet::ssh_host_credential { "${title}-ssh-cred":
       hostname    => $host,
       id          => $id_file,
@@ -24,7 +30,7 @@ class sunet::metadata::metadata_repo(
     vcsrepo { $cache_dir:
       ensure   => present,
       provider => git,
-      source   => "git@${host}:${repo}"
+      source   => $source
     } -> package {
       ['make','gnupg2']: ensure => latest
     }
@@ -47,7 +53,7 @@ class sunet::metadata::metadata_repo(
     vcsrepo { '/opt/metadata':
       ensure   => present,
       provider => git,
-      source   => "git@${host}:${repo}"
+      source   => $source
     }
   }
 }
