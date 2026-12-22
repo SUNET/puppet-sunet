@@ -9,6 +9,8 @@ require 'json'
 
 Facter.add('sunet_docker_compose_ips') do
   setcode do
+    next unless Facter::Core::Execution.which('docker')
+
     begin
       res = {}
 

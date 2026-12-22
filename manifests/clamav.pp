@@ -1,13 +1,26 @@
 # A class to install and manage ClamAV anti-virus software.
 class sunet::clamav (
-  String $minute = '45',
-  String $hour   = '*/2',
-  String $warn   = '3h',
-  String $crit   = '5h',
+  String        $minute        = '45',
+  String        $hour          = '*/2',
+  String        $warn          = '3h',
+  String        $crit          = '5h',
+  Array[String] $exclude_paths = [
+    '^/dev/',
+    '^/proc/',
+    '^/sys/',
+    '^/run/',
+    '^/snap/',
+    '^/var/snap/',
+    '^/var/lib/docker',
+    '^/opt/backupmounts',
+    '^/var/spool/postfix/',
+    '^/etc/cosmos/gnupg/',
+  ],
 ) {
 
   include sunet::packages::clamav
   include sunet::packages::clamav_daemon
+  include sunet::systemd_reload
 
   file { '/opt/clamav/':
     ensure => directory,
@@ -15,7 +28,15 @@ class sunet::clamav (
     group  => 'root',
     mode   => '0755',
   }
-  -> file { '/etc/systemd/system/clamav-daemon.service.d':
+  -> file { '/opt/clamav/scan.sh':
+    ensure => file,
+    owner  => 'root',
+    group  => 'root',
+    mode   => '0755',
+    source => 'puppet:///modules/sunet/clamav/scan.sh',
+  }
+
+  file { '/etc/systemd/system/clamav-daemon.service.d':
     ensure => directory,
     owner  => 'root',
     group  => 'root',
@@ -25,71 +46,36 @@ class sunet::clamav (
     ensure  => file,
     owner   => 'root',
     group   => 'root',
-    mode    => '0744',
+    mode    => '0644',
     content => "[Service]\nNice=15\n",
+    notify  => [Class['sunet::systemd_reload'], Service['clamav-daemon']],
   }
-  -> exec { 'clamd_override_reload':
-  subscribe   => File['/etc/systemd/system/clamav-daemon.service.d/01-nice.conf'],
-  command     => 'systemctl daemon-reload',
-  refreshonly => true,
+
+  # freshclam first: clamd will not start without a signature database
+  service { 'clamav-freshclam':
+    ensure  => running,
+    enable  => true,
+    require => Class['sunet::packages::clamav'],
   }
-  -> exec { 'clamd_override_restart':
-  subscribe   => File['/etc/systemd/system/clamav-daemon.service.d/01-nice.conf'],
-  command     => 'systemctl restart clamav-daemon.service',
-  refreshonly => true,
-  onlyif      => 'systemctl is-active  clamav-daemon.service',
+  service { 'clamav-daemon':
+    ensure  => running,
+    enable  => true,
+    require => [
+      Class['sunet::packages::clamav_daemon'],
+      Service['clamav-freshclam'],
+      Class['sunet::systemd_reload'],
+    ],
   }
-  -> file { '/opt/clamav/scan.sh':
-    ensure  => file,
-    owner   => 'root',
-    group   => 'root',
-    mode    => '0744',
-    content => template('sunet/clamav/scan.erb.sh'),
+
+  $exclude_paths.each |String $path| {
+    file_line { "clamd_exclude_${path}":
+      path    => '/etc/clamav/clamd.conf',
+      line    => "ExcludePath ${path}",
+      require => Class['sunet::packages::clamav_daemon'],
+      notify  => Service['clamav-daemon'],
+    }
   }
-  -> exec { 'clamav_enable_services':
-    command => 'systemctl enable --now clamav-daemon.service clamav-freshclam.service',
-    unless  => 'systemctl is-enabled clamav-daemon.service clamav-freshclam.service',
-  }
-  -> file_line { 'exclude_dev':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/dev/'
-  }
-  -> file_line { 'exclude_proc':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/proc/'
-  }
-  -> file_line { 'exclude_sys':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/sys/'
-  }
-  -> file_line { 'exclude_run':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/run/'
-  }
-  -> file_line { 'exclude_snap':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/snap/'
-  }
-  -> file_line { 'exclude_var_snap':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/var/snap/'
-  }
-  -> file_line { 'exclude_var_lib_docker':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/var/lib/docker'
-  }
-  -> file_line { 'exclude_opt_backup_mounts':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/opt/backupmounts'
-  }
-  -> file_line { 'exclude_var_spool_postfix':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/var/spool/postfix/'
-  }
-  -> file_line { 'exclude_etc_cosmos_gnupg':
-    path => '/etc/clamav/clamd.conf',
-    line => 'ExcludePath ^/etc/cosmos/gnupg/'
-  }
+
   sunet::scriptherder::cronjob { 'clamav_scan':
     cmd           => '/opt/clamav/scan.sh',
     minute        => $minute,
