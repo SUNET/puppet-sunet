@@ -27,10 +27,10 @@
 			TEXT 200
 	}
 
-	# Archive downloads and anubis' own assets are challenged by anubis, which
-	# relies on X-Real-IP to identify the client; everything else goes straight
-	# to forgejo.
-	@anubis path_regexp ^/(\.within\.website/|api/v1/repos/[^/]+/[^/]+/(archive|tarball|zipball|bundle)/|[^/]+/[^/]+/archive/)
+	# Archive downloads, commit/tag-pinned views and anubis' own assets go via
+	# anubis, which relies on X-Real-IP to identify the client; everything else
+	# goes straight to forgejo.
+	@anubis path_regexp ^/(\.within\.website/|api/v1/repos/[^/]+/[^/]+/(archive|tarball|zipball|bundle)/|[^/]+/[^/]+/(archive/|(src|commits|blame|raw)/(commit|tag)/|commit/|compare/))
 	handle @anubis {
 		reverse_proxy anubis:8923 {
 			header_up X-Real-IP {remote_host}

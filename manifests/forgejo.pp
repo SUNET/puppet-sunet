@@ -4,6 +4,7 @@ class sunet::forgejo (
   String $interface       = 'ens3',
   String $forgejo_version = '1.18.5-0-rootless',
   String $anubis_version  = 'v1.27.0',
+  String $anubis_cookie_expiration = '12h',
   Integer $uid            = '900',
   Integer $gid            = '900',
   Boolean $restic_backup  = true,
@@ -78,13 +79,26 @@ class sunet::forgejo (
     group   => 'root',
     mode    => '0644',
   }
-  -> file{ ['/opt/forgejo/caddy', '/opt/forgejo/caddy/data', '/opt/forgejo/caddy/config']:
+  # Generated once on the host; the content is not managed afterwards.
+  -> exec { 'forgejo_anubis_key':
+    command  => 'openssl rand -hex 32 > /opt/forgejo/anubis/ed25519.key',
+    creates  => '/opt/forgejo/anubis/ed25519.key',
+    umask    => '0277',
+    provider => shell,
+  }
+  -> file{ '/opt/forgejo/anubis/ed25519.key':
+    ensure => file,
+    owner  => 'git',
+    group  => 'git',
+    mode   => '0400',
+  }
+  -> file{ ['/opt/forgejo/caddy', '/opt/forgejo/caddy/conf', '/opt/forgejo/caddy/data', '/opt/forgejo/caddy/config']:
     ensure => directory,
     owner  => 'root',
     group  => 'root',
     mode   => '0751',
   }
-  -> file{ '/opt/forgejo/Caddyfile':
+  -> file{ '/opt/forgejo/caddy/conf/Caddyfile':
     ensure  => file,
     content => template('sunet/forgejo/Caddyfile.erb'),
     owner   => 'root',
@@ -128,6 +142,20 @@ ExecStartPost=/usr/bin/docker compose -f /opt/forgejo/docker-compose.yaml exec -
     ensure  => file,
     content => template('sunet/forgejo/rclone.conf.erb'),
     mode    => '0644',
+  }
+
+  # Anubis reads its policy and key at startup; caddy reloads in place.
+  exec { 'forgejo_anubis_restart':
+    command     => 'docker compose -f /opt/forgejo/docker-compose.yaml restart anubis',
+    subscribe   => File['/opt/forgejo/anubis/botPolicy.yaml'],
+    refreshonly => true,
+    onlyif      => 'docker inspect anubis',
+  }
+  exec { 'forgejo_caddy_reload':
+    command     => 'docker compose -f /opt/forgejo/docker-compose.yaml exec -T caddy caddy reload --config /etc/caddy/Caddyfile',
+    subscribe   => File['/opt/forgejo/caddy/conf/Caddyfile'],
+    refreshonly => true,
+    onlyif      => 'docker inspect caddy',
   }
 
   if ($restic_backup) {

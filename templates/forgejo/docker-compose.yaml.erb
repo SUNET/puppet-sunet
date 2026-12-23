@@ -39,9 +39,12 @@ services:
       - internal_network
     volumes:
       - /opt/forgejo/anubis/botPolicy.yaml:/etc/anubis/botPolicy.yaml:ro
+      - /opt/forgejo/anubis/ed25519.key:/etc/anubis/ed25519.key:ro
       - /opt/forgejo/anubis/state:/data/state
     environment:
       - BIND=:8923
+      - ED25519_PRIVATE_KEY_HEX_FILE=/etc/anubis/ed25519.key
+      - COOKIE_EXPIRATION_TIME=<%= @anubis_cookie_expiration %>
       - TARGET=http://forgejo:3000
       - POLICY_FNAME=/etc/anubis/botPolicy.yaml
       - SERVE_ROBOTS_TXT=false
@@ -56,7 +59,7 @@ services:
     ports:
       - "443:443"
     volumes:
-      - /opt/forgejo/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/forgejo/caddy/conf:/etc/caddy:ro
       - /opt/forgejo/caddy/data:/data
       - /opt/forgejo/caddy/config:/config
     restart: unless-stopped

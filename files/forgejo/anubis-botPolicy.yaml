@@ -1,7 +1,21 @@
 ---
-# Challenge the expensive archive downloads only. Requests that match no rule
-# are allowed through, so the rest of Forgejo is unaffected.
+# Challenge browser-looking clients on the expensive pages (archive downloads
+# and commit/tag-pinned views, which crawlers enumerate). Clients that do not
+# claim to be a browser (curl, git, renovate, forgejo-runner) are never
+# challenged, since they cannot solve it. Requests that match no rule are
+# allowed through, so the rest of Forgejo is unaffected.
 bots:
+  - name: non-browser
+    expression: '!userAgent.startsWith("Mozilla")'
+    action: ALLOW
+
+  - name: commit-pinned-view
+    path_regex: '(?i)^/[^/]+/[^/]+/((src|commits|blame|raw)/(commit|tag)/|commit/|compare/)'
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 4
+
   - name: subdirectory-archive
     path_regex: '(?i)^/([^/]+/[^/]+/archive/|api/v1/repos/[^/]+/[^/]+/(archive/|(tarball|zipball|bundle)/)).*(:|%3a)'
     action: CHALLENGE
