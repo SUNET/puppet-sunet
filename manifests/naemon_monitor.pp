@@ -487,10 +487,10 @@ class sunet::naemon_monitor (
     }
   }
 
-  nagioscfg::contactgroup { 'alerts': }
+  sunet::nagioscfg::contactgroup { 'alerts': }
 
   unless 'load' in $optout_checks {
-    nagioscfg::service { 'check_load':
+    sunet::nagioscfg::service { 'check_load':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_load',
@@ -499,7 +499,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'users' in $optout_checks {
-    nagioscfg::service { 'check_users':
+    sunet::nagioscfg::service { 'check_users':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_users',
@@ -508,7 +508,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'zombie_procs' in $optout_checks {
-    nagioscfg::service { 'check_zombie_procs':
+    sunet::nagioscfg::service { 'check_zombie_procs':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_zombie_procs',
@@ -517,7 +517,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'total_procs' in $optout_checks {
-    nagioscfg::service { 'check_total_procs':
+    sunet::nagioscfg::service { 'check_total_procs':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_total_procs_lax',
@@ -526,7 +526,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'dynamic_disk' in $optout_checks {
-    nagioscfg::service { 'check_dynamic_disk':
+    sunet::nagioscfg::service { 'check_dynamic_disk':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_dynamic_disk',
@@ -535,7 +535,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'uptime' in $optout_checks {
-    nagioscfg::service { 'check_uptime':
+    sunet::nagioscfg::service { 'check_uptime':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_uptime',
@@ -544,7 +544,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'reboot' in $optout_checks {
-    nagioscfg::service { 'check_reboot':
+    sunet::nagioscfg::service { 'check_reboot':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_reboot',
@@ -554,7 +554,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'memory' in $optout_checks {
-    nagioscfg::service { 'check_memory':
+    sunet::nagioscfg::service { 'check_memory':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_memory',
@@ -563,7 +563,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'entropy' in $optout_checks {
-    nagioscfg::service { 'check_entropy':
+    sunet::nagioscfg::service { 'check_entropy':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_entropy',
@@ -572,7 +572,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'ntp_time' in $optout_checks {
-    nagioscfg::service { 'check_ntp_time':
+    sunet::nagioscfg::service { 'check_ntp_time':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_ntp_time',
@@ -581,7 +581,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'scriptherder' in $optout_checks {
-    nagioscfg::service { 'check_scriptherder':
+    sunet::nagioscfg::service { 'check_scriptherder':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_scriptherder',
@@ -591,7 +591,7 @@ class sunet::naemon_monitor (
     }
   }
   unless 'apt' in $optout_checks {
-    nagioscfg::service { 'check_apt':
+    sunet::nagioscfg::service { 'check_apt':
       use            => 'naemon-service',
       hostgroup_name => [$nrpe_group],
       check_command  => 'check_nrpe!check_apt',
@@ -601,7 +601,7 @@ class sunet::naemon_monitor (
   }
 
   require sunet::nagios::nrpe_check_cosmos_keys
-  nagioscfg::service {'check_cosmos_keys':
+  sunet::nagioscfg::service {'check_cosmos_keys':
     use            => 'naemon-service',
     hostgroup_name => ['sunet::naemon_monitor'],
     check_command  => 'check_nrpe!check_cosmos_keys',
@@ -652,7 +652,7 @@ class sunet::naemon_monitor (
   }
 
   if $naemon_automatic_repo_hosts {
-    class { 'nagioscfg':
+    class { 'sunet::nagioscfg':
       additional_entities => $additional_entities,
       config              => 'naemon_monitor',
       default_host_group  => $default_host_group,
@@ -668,7 +668,7 @@ class sunet::naemon_monitor (
     }
   }
   else {
-    class { 'nagioscfg':
+    class { 'sunet::nagioscfg':
       additional_entities => $additional_entities,
       config              => 'naemon_monitor',
       default_host_group  => $default_host_group,

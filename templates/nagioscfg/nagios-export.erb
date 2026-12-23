@@ -1,0 +1,28 @@
+#!/usr/bin/env python
+
+from pynag import Model
+
+def export(self):
+    return_buffer = "define %s {\n" % self.object_type
+    interesting_fields = ['service_description', 'hostgroup_name', 'name','host_name','host_groups','address','members']
+    for key in interesting_fields:
+        if key == 'meta' or key in self['meta'].keys():
+            continue
+        value = self[key]
+        if value is not None:
+            return_buffer += "  %-30s %s\n" % (key, value)
+    return_buffer += "}\n"
+    return return_buffer
+
+
+for service in Model.Service.objects.all:
+    if ('host_name' in service and 'localhost' not in service['host_name']) or ('hostgroup_name' in service and 'all' not in service['hostgroup_name']):
+        print export(service)
+
+for host in Model.Host.objects.all:
+    if 'address' in host and 'host_name' in host and host['host_name'] != 'localhost':
+        print export(host)
+
+for hostgroup in Model.Hostgroup.objects.all:
+    if 'members' in hostgroup and 'all' not in hostgroup['hostgroup_name'] and 'localhost' not in hostgroup['members']:
+        print export(hostgroup)
