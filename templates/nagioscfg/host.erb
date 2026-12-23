@@ -1,0 +1,17 @@
+
+# <%= @name %>
+define host {
+  use <%= scope.lookupvar("sunet::nagioscfg::host_template") %>
+  host_name <%= @name %>
+  alias <%= @name %>
+<% if @action_url %>  action_url <%= @action_url %><% end %>
+<% if @notes_url %>  notes_url <%= @notes_url %><% end %>
+<% if @host_ips %>  address <%= @host_ips %><% end %>
+<% if @parents %>  parents <%= @parents %><% end %>
+<% if @default_host_group %>  hostgroups <%= @default_host_group %><% end %>
+<% if @custom_host_fields -%>
+  <% @custom_host_fields.each do |custom_field, custom_value| -%>
+<%=  custom_field %> <%= custom_value %>
+  <% end -%>
+<% end %>
+}

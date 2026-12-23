@@ -1,0 +1,2 @@
+
+class sunet::nagioscfg::checks { }
